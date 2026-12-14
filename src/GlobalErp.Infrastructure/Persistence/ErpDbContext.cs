@@ -172,9 +172,22 @@ public class ErpDbContext : DbContext
         {
             if (typeof(BaseEntity).IsAssignableFrom(entityType.ClrType))
             {
-                modelBuilder.Entity(entityType.ClrType)
-                    .Property(nameof(BaseEntity.RowVersion))
-                    .IsConcurrencyToken();
+                var rowVersion = modelBuilder.Entity(entityType.ClrType)
+                    .Property(nameof(BaseEntity.RowVersion));
+
+                // SQL Server rowversion; avoid SQLite BLOB column types in migrations.
+                if (Database.IsSqlServer())
+                    rowVersion.IsRowVersion();
+                else
+                    rowVersion.IsConcurrencyToken();
+            }
+
+            foreach (var property in entityType.GetProperties())
+            {
+                if (property.ClrType == typeof(decimal) || property.ClrType == typeof(decimal?))
+                    property.SetPrecision(18);
+                if (property.ClrType == typeof(decimal) || property.ClrType == typeof(decimal?))
+                    property.SetScale(4);
             }
         }
 
