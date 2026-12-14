@@ -1,0 +1,31 @@
+@page "/modules"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@using Microsoft.AspNetCore.Authorization
+
+<PageTitle>All Modules</PageTitle>
+<div class="page-hero">
+    <div>
+        <h1>Global ERP modules</h1>
+        <p>Implemented from the master requirements specification — shared core plus industry operations.</p>
+    </div>
+</div>
+
+<div class="panel">
+    <table class="table">
+        <thead><tr><th>Area</th><th>Modules</th></tr></thead>
+        <tbody>
+            <tr><td>Organization</td><td>Multi-company, branches, departments, cost/profit centres, countries, currencies, languages</td></tr>
+            <tr><td>Metadata</td><td>Dynamic form builder, fields, tabs/sections, validations, extension values, numbering, translations</td></tr>
+            <tr><td>Finance</td><td>GL/COA/journals/banks/payments/receipts/assets/mappings</td></tr>
+            <tr><td>Tax</td><td>VAT/GST/WHT, e-invoice documents, e-way bills, HSN/SAC</td></tr>
+            <tr><td>HR</td><td>Employees, attendance, leave, payroll runs, salary components, claims</td></tr>
+            <tr><td>CRM</td><td>Customers, leads, campaigns, interactions, complaints</td></tr>
+            <tr><td>Procurement</td><td>Suppliers, PR, PO, GRN, supplier invoices</td></tr>
+            <tr><td>Inventory & WMS</td><td>Items, UOM, warehouses, stock, zones, locations, pallets, scans</td></tr>
+            <tr><td>Production / Pricing / Sales</td><td>BOM, batches, price lists, promotions, orders, POS</td></tr>
+            <tr><td>Security / Workflow / Budget / AI</td><td>Roles, approvals, budgets, targets, alerts, AI agents</td></tr>
+            <tr><td>Industry ops</td><td>Garage, bakery, hotel, laundry, IT, clinics, hospital, salon, manufacturing packs</td></tr>
+        </tbody>
+    </table>
+</div>

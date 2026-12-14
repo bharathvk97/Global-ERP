@@ -1,0 +1,75 @@
+@page "/customers"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@using Microsoft.AspNetCore.Authorization
+@inject IModuleQueryService Modules
+@inject AppState State
+@inject AuthenticationStateProvider AuthState
+@inject NavigationManager Nav
+
+<PageTitle>Customers · CRM</PageTitle>
+<div class="page-hero">
+    <div>
+        <h1>CRM customers</h1>
+        <p>Core relational customer master with industry extension fields via the dynamic form engine.</p>
+    </div>
+</div>
+
+<div class="panel">
+    <h3>Quick create</h3>
+    <div class="form-grid">
+        <div class="field"><label>Name</label><input @bind="_name" /></div>
+        <div class="field"><label>Email</label><input @bind="_email" /></div>
+        <div class="field"><label>Phone</label><input @bind="_phone" /></div>
+    </div>
+    <div class="toolbar" style="margin-top:1rem">
+        <button class="btn" @onclick="Create">Create customer</button>
+        <a class="btn-secondary secondary" href="/dynamic/CUSTOMER" style="padding:0.7rem 1rem;border-radius:12px;border:1px solid var(--line);text-decoration:none;color:inherit">Open CUSTOMER form</a>
+    </div>
+</div>
+
+<div class="panel">
+    <DataTable Rows="_rows" />
+</div>
+
+@code {
+    private List<Dictionary<string, object?>>? _rows;
+    private string _name = "";
+    private string? _email;
+    private string? _phone;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!await AuthSession.SyncAsync(AuthState, State, Nav)) return;
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        if (State.OrganizationId is null) return;
+        _rows = Parse(await Modules.ListCustomersAsync(State.OrganizationId.Value, State.CompanyId));
+    }
+
+    private async Task Create()
+    {
+        if (State.OrganizationId is null || State.CompanyId is null || string.IsNullOrWhiteSpace(_name)) return;
+        await Modules.CreateCustomerAsync(State.OrganizationId.Value, State.CompanyId.Value, _name, _email, _phone);
+        _name = ""; _email = null; _phone = null;
+        await Load();
+    }
+
+    private static List<Dictionary<string, object?>> Parse(IReadOnlyList<object> raw)
+    {
+        var list = new List<Dictionary<string, object?>>();
+        foreach (var item in raw)
+        {
+            var json = System.Text.Json.JsonSerializer.Serialize(item);
+            using var doc = System.Text.Json.JsonDocument.Parse(json);
+            var dict = new Dictionary<string, object?>();
+            foreach (var prop in doc.RootElement.EnumerateObject())
+                dict[prop.Name] = prop.Value.ToString();
+            list.Add(dict);
+        }
+        return list;
+    }
+}

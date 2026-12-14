@@ -1,0 +1,58 @@
+@page "/items"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@using Microsoft.AspNetCore.Authorization
+@inject IModuleQueryService Modules
+@inject AppState State
+@inject AuthenticationStateProvider AuthState
+@inject NavigationManager Nav
+
+<PageTitle>Inventory Items</PageTitle>
+<div class="page-hero"><div><h1>Inventory items</h1><p>Raw materials, finished goods, packaging, spares and more — shared across all industries.</p></div></div>
+
+<div class="panel">
+    <div class="form-grid">
+        <div class="field"><label>Code</label><input @bind="_code" /></div>
+        <div class="field"><label>Name</label><input @bind="_name" /></div>
+        <div class="field"><label>Price</label><input type="number" @bind="_price" /></div>
+    </div>
+    <div class="toolbar" style="margin-top:1rem"><button class="btn" @onclick="Create">Create item</button></div>
+</div>
+<div class="panel"><DataTable Rows="_rows" /></div>
+
+@code {
+    private List<Dictionary<string, object?>>? _rows;
+    private string _code = "";
+    private string _name = "";
+    private decimal _price;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!await AuthSession.SyncAsync(AuthState, State, Nav)) return;
+        await Load();
+    }
+    private async Task Load()
+    {
+        if (State.OrganizationId is null) return;
+        _rows = Parse(await Modules.ListItemsAsync(State.OrganizationId.Value, State.CompanyId));
+    }
+    private async Task Create()
+    {
+        if (State.OrganizationId is null || State.CompanyId is null) return;
+        await Modules.CreateItemAsync(State.OrganizationId.Value, State.CompanyId.Value, _code, _name, InventoryItemType.FinishedGood, _price);
+        await Load();
+    }
+    private static List<Dictionary<string, object?>> Parse(IReadOnlyList<object> raw)
+    {
+        var list = new List<Dictionary<string, object?>>();
+        foreach (var item in raw)
+        {
+            var json = System.Text.Json.JsonSerializer.Serialize(item);
+            using var doc = System.Text.Json.JsonDocument.Parse(json);
+            var dict = new Dictionary<string, object?>();
+            foreach (var prop in doc.RootElement.EnumerateObject()) dict[prop.Name] = prop.Value.ToString();
+            list.Add(dict);
+        }
+        return list;
+    }
+}

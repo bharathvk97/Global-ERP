@@ -1,0 +1,123 @@
+@rendermode InteractiveServer
+
+@if (Form is null)
+{
+    <p class="muted">Select a form to render.</p>
+}
+else
+{
+    <div class="panel">
+        <h2>@Form.Name</h2>
+        <p class="muted">Rendered from metadata · @Form.Fields.Count fields · entity @Form.EntityType</p>
+        <div class="form-grid">
+            @foreach (var field in Form.Fields.Where(f => f.IsVisible).OrderBy(f => f.SortOrder))
+            {
+                if (!IsVisible(field)) { continue; }
+                <div class="field">
+                    <label>@field.Label @(field.IsRequired ? "*" : "")</label>
+                    @switch (field.DataType)
+                    {
+                        case FieldDataType.TextArea:
+                        case FieldDataType.RichText:
+                            <textarea rows="3" disabled="@field.IsReadOnly" value="@Get(field.FieldKey)" @onchange="e => Set(field.FieldKey, e.Value?.ToString())"></textarea>
+                            break;
+                        case FieldDataType.Checkbox:
+                            <input type="checkbox" checked="@(Get(field.FieldKey) == "true")" disabled="@field.IsReadOnly" @onchange="e => Set(field.FieldKey, ((bool)(e.Value ?? false)).ToString().ToLowerInvariant())" />
+                            break;
+                        case FieldDataType.Dropdown:
+                        case FieldDataType.Radio:
+                            <select disabled="@field.IsReadOnly" value="@Get(field.FieldKey)" @onchange="e => Set(field.FieldKey, e.Value?.ToString())">
+                                <option value="">—</option>
+                                @foreach (var opt in VisibleOptions(field))
+                                {
+                                    <option value="@opt.Value">@opt.Label</option>
+                                }
+                            </select>
+                            break;
+                        case FieldDataType.Date:
+                            <input type="date" disabled="@field.IsReadOnly" value="@Get(field.FieldKey)" @onchange="e => Set(field.FieldKey, e.Value?.ToString())" />
+                            break;
+                        case FieldDataType.DateTime:
+                            <input type="datetime-local" disabled="@field.IsReadOnly" value="@Get(field.FieldKey)" @onchange="e => Set(field.FieldKey, e.Value?.ToString())" />
+                            break;
+                        case FieldDataType.Number:
+                        case FieldDataType.Decimal:
+                        case FieldDataType.Currency:
+                        case FieldDataType.Percentage:
+                            <input type="number" step="any" disabled="@field.IsReadOnly" value="@Get(field.FieldKey)" @onchange="e => Set(field.FieldKey, e.Value?.ToString())" />
+                            break;
+                        default:
+                            <input disabled="@field.IsReadOnly" value="@Get(field.FieldKey)" @onchange="e => Set(field.FieldKey, e.Value?.ToString())" placeholder="@(field.Placeholder ?? field.DataType.ToString())" />
+                            break;
+                    }
+                    @if (!string.IsNullOrWhiteSpace(field.HelpText))
+                    {
+                        <div class="drag-hint">@field.HelpText</div>
+                    }
+                </div>
+            }
+        </div>
+        <div class="toolbar" style="margin-top:1rem">
+            <button class="btn" @onclick="Validate">Validate</button>
+        </div>
+        @if (_errors.Count > 0)
+        {
+            <ul class="error">@foreach (var e in _errors){ <li>@e</li> }</ul>
+        }
+        else if (_validated)
+        {
+            <p class="success">Form validation passed.</p>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public FormDefinitionDto? Form { get; set; }
+    [Parameter] public IFormBuilderService? Forms { get; set; }
+    private readonly Dictionary<string, string?> _values = new();
+    private List<string> _errors = new();
+    private bool _validated;
+
+    protected override void OnParametersSet()
+    {
+        if (Form is null) return;
+        foreach (var f in Form.Fields)
+        {
+            if (!_values.ContainsKey(f.FieldKey))
+                _values[f.FieldKey] = f.DefaultValue;
+        }
+    }
+
+    private string Get(string key) => _values.TryGetValue(key, out var v) ? v ?? "" : "";
+    private void Set(string key, string? value) { _values[key] = value; _validated = false; }
+
+    private bool IsVisible(FieldDefinitionDto field)
+    {
+        if (string.IsNullOrWhiteSpace(field.VisibilityConditionJson)) return true;
+        // simple condition format: {"field":"x","equals":"y"}
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(field.VisibilityConditionJson);
+            var fieldKey = doc.RootElement.GetProperty("field").GetString();
+            var equals = doc.RootElement.GetProperty("equals").GetString();
+            return fieldKey is not null && Get(fieldKey) == equals;
+        }
+        catch { return true; }
+    }
+
+    private IEnumerable<FieldOptionDto> VisibleOptions(FieldDefinitionDto field)
+    {
+        if (string.IsNullOrWhiteSpace(field.DependsOnFieldKey))
+            return field.Options;
+        var parent = Get(field.DependsOnFieldKey);
+        return field.Options.Where(o => o.ParentOptionValue is null || o.ParentOptionValue == parent);
+    }
+
+    private async Task Validate()
+    {
+        if (Form is null || Forms is null) return;
+        var dict = _values.ToDictionary(k => k.Key, v => (object?)v.Value);
+        _errors = await Forms.ValidateAgainstFormAsync(Form.Id, dict);
+        _validated = _errors.Count == 0;
+    }
+}

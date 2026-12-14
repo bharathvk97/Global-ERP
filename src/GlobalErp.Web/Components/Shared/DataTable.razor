@@ -1,0 +1,36 @@
+@if (Rows is null)
+{
+    <p class="muted">Loading…</p>
+}
+else if (Rows.Count == 0)
+{
+    <p class="muted">No records yet. Seeded masters and transactions will appear here as you create them.</p>
+}
+else
+{
+    <table class="table">
+        <thead>
+            <tr>
+                @foreach (var key in Rows[0].Keys)
+                {
+                    <th>@key</th>
+                }
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var row in Rows)
+            {
+                <tr>
+                    @foreach (var val in row.Values)
+                    {
+                        <td>@val</td>
+                    }
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    [Parameter] public List<Dictionary<string, object?>>? Rows { get; set; }
+}

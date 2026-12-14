@@ -1,0 +1,68 @@
+@page "/login"
+@attribute [AllowAnonymous]
+@rendermode InteractiveServer
+@using Microsoft.AspNetCore.Authorization
+@inject IAuthService Auth
+@inject AppState State
+@inject NavigationManager Nav
+@inject AuthenticationStateProvider AuthStateProvider
+
+<PageTitle>Login · Global ERP</PageTitle>
+
+<div class="page-hero">
+    <div>
+        <h1>Sign in</h1>
+        <p>Enter your ERP username and password. The initial admin password comes from the <code>SEED_ADMIN_PASSWORD</code> environment variable set before the first database seed.</p>
+    </div>
+</div>
+
+<div class="panel" style="max-width:480px">
+    <div class="field" style="margin-bottom:1rem">
+        <label>Username</label>
+        <input @bind="_userName" autocomplete="username" />
+    </div>
+    <div class="field" style="margin-bottom:1rem">
+        <label>Password</label>
+        <input type="password" @bind="_password" autocomplete="current-password" />
+    </div>
+    @if (!string.IsNullOrEmpty(_error)) { <p class="error">@_error</p> }
+    <button class="btn" @onclick="DoLogin">Login</button>
+</div>
+
+@code {
+    private string _userName = string.Empty;
+    private string _password = string.Empty;
+    private string? _error;
+
+    [SupplyParameterFromQuery]
+    public string? ReturnUrl { get; set; }
+
+    private async Task DoLogin()
+    {
+        _error = null;
+        if (string.IsNullOrWhiteSpace(_userName) || string.IsNullOrWhiteSpace(_password))
+        {
+            _error = "Username and password are required.";
+            return;
+        }
+
+        var result = await Auth.LoginAsync(new LoginRequest(_userName, _password));
+        if (result is null)
+        {
+            _error = "Invalid credentials";
+            return;
+        }
+
+        State.Token = result.Token;
+        State.UserId = result.UserId;
+        State.DisplayName = result.DisplayName;
+        State.OrganizationId = result.OrganizationId;
+        State.CompanyId = result.CompanyId;
+
+        if (AuthStateProvider is ErpAuthenticationStateProvider erpAuth)
+            erpAuth.NotifyStateChanged();
+
+        var target = string.IsNullOrWhiteSpace(ReturnUrl) ? "/" : ReturnUrl;
+        Nav.NavigateTo(target);
+    }
+}

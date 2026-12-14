@@ -1,0 +1,31 @@
+@page "/employees"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@using Microsoft.AspNetCore.Authorization
+@inject IModuleQueryService Modules
+@inject AppState State
+@inject AuthenticationStateProvider AuthState
+@inject NavigationManager Nav
+
+<PageTitle>HR Employees</PageTitle>
+<div class="page-hero"><div><h1>HR Employees</h1><p>Shared HR employee master, attendance, leave and payroll-ready structure.</p></div></div>
+<div class="panel"><DataTable Rows="_rows" /></div>
+
+@code {
+    private List<Dictionary<string, object?>>? _rows;
+    protected override async Task OnInitializedAsync()
+    {
+        if (!await AuthSession.SyncAsync(AuthState, State, Nav)) return;
+        if (State.OrganizationId is null) return;
+        var raw = await Modules.ListEmployeesAsync(State.OrganizationId.Value, State.CompanyId);
+        _rows = new();
+        foreach (var item in raw)
+        {
+            var json = System.Text.Json.JsonSerializer.Serialize(item);
+            using var doc = System.Text.Json.JsonDocument.Parse(json);
+            var dict = new Dictionary<string, object?>();
+            foreach (var prop in doc.RootElement.EnumerateObject()) dict[prop.Name] = prop.Value.ToString();
+            _rows.Add(dict);
+        }
+    }
+}

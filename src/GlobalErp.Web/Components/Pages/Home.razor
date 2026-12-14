@@ -1,0 +1,105 @@
+@page "/"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@using Microsoft.AspNetCore.Authorization
+@inject IModuleQueryService Modules
+@inject AppState State
+@inject AuthenticationStateProvider AuthState
+@inject NavigationManager Nav
+
+<PageTitle>Dashboard · Global ERP</PageTitle>
+
+@if (_loading)
+{
+    <p class="muted">Loading dashboard…</p>
+}
+else if (_dashboard is not null)
+{
+    <div class="page-hero">
+        <div>
+            <h1>Management dashboard</h1>
+            <p>Unified view across finance, people, inventory, sales, industry packs and the metadata-driven form engine.</p>
+        </div>
+        <button class="btn" @onclick="Refresh">Refresh</button>
+    </div>
+
+    <div class="grid-cards">
+        <div class="stat"><div class="label">Customers</div><div class="value">@_dashboard.Customers</div></div>
+        <div class="stat"><div class="label">Items</div><div class="value">@_dashboard.Items</div></div>
+        <div class="stat"><div class="label">Employees</div><div class="value">@_dashboard.Employees</div></div>
+        <div class="stat"><div class="label">Sales orders</div><div class="value">@_dashboard.SalesOrders</div></div>
+        <div class="stat"><div class="label">Purchase orders</div><div class="value">@_dashboard.PurchaseOrders</div></div>
+        <div class="stat"><div class="label">Dynamic forms</div><div class="value">@_dashboard.Forms</div></div>
+        <div class="stat"><div class="label">Industry packs</div><div class="value">@_dashboard.Industries</div></div>
+        <div class="stat"><div class="label">Open alerts</div><div class="value">@_dashboard.OpenAlerts</div></div>
+    </div>
+
+    <div class="panel">
+        <h2>Platform capabilities</h2>
+        <p class="muted">Hybrid architecture: relational core tables for transactional integrity + configurable extension fields for industry/company customization without redeploying.</p>
+        <div class="toolbar">
+            @foreach (var m in _dashboard.Modules.Take(12))
+            {
+                <span class="chip">@m</span>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    private bool _loading = true;
+    private DashVm? _dashboard;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!await EnsureAuthenticatedAsync()) return;
+        await Refresh();
+    }
+
+    private async Task<bool> EnsureAuthenticatedAsync()
+    {
+        var auth = await AuthState.GetAuthenticationStateAsync();
+        if (auth.User.Identity?.IsAuthenticated != true)
+        {
+            Nav.NavigateTo("/login", forceLoad: true);
+            return false;
+        }
+
+        if (!State.IsAuthenticated)
+        {
+            var org = auth.User.FindFirst("org_id")?.Value;
+            var company = auth.User.FindFirst("company_id")?.Value;
+            var userId = auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+            if (Guid.TryParse(org, out var orgId)) State.OrganizationId = orgId;
+            if (Guid.TryParse(company, out var companyId)) State.CompanyId = companyId;
+            if (Guid.TryParse(userId, out var uid)) State.UserId = uid;
+            State.DisplayName = auth.User.FindFirst("display_name")?.Value ?? auth.User.Identity?.Name;
+        }
+
+        return State.OrganizationId.HasValue;
+    }
+
+    private async Task Refresh()
+    {
+        _loading = true;
+        if (State.OrganizationId is null) { _loading = false; return; }
+        var raw = await Modules.GetDashboardAsync(State.OrganizationId.Value, State.CompanyId);
+        var json = System.Text.Json.JsonSerializer.Serialize(raw);
+        using var doc = System.Text.Json.JsonDocument.Parse(json);
+        var r = doc.RootElement;
+        _dashboard = new DashVm(
+            r.GetProperty("customers").GetInt32(),
+            r.GetProperty("items").GetInt32(),
+            r.GetProperty("employees").GetInt32(),
+            r.GetProperty("salesOrders").GetInt32(),
+            r.GetProperty("purchaseOrders").GetInt32(),
+            r.GetProperty("forms").GetInt32(),
+            r.GetProperty("industries").GetInt32(),
+            r.GetProperty("openAlerts").GetInt32(),
+            r.GetProperty("modules").EnumerateArray().Select(x => x.GetString()!).ToArray()
+        );
+        _loading = false;
+    }
+
+    private record DashVm(int Customers, int Items, int Employees, int SalesOrders, int PurchaseOrders, int Forms, int Industries, int OpenAlerts, string[] Modules);
+}

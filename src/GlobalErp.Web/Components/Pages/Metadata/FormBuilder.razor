@@ -1,0 +1,209 @@
+@page "/forms"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@using Microsoft.AspNetCore.Authorization
+@inject IFormBuilderService Forms
+@inject AppState State
+@inject AuthenticationStateProvider AuthState
+@inject NavigationManager Nav
+
+<PageTitle>Form Builder · Global ERP</PageTitle>
+
+<div class="page-hero">
+    <div>
+        <h1>Dynamic Form Builder</h1>
+        <p>Create and configure forms, fields, tabs, sections, validations and dropdowns at runtime — no redeploy required.</p>
+    </div>
+</div>
+
+@if (_forms is null)
+{
+    <p class="muted">Loading forms…</p>
+}
+else
+{
+    <div class="toolbar">
+        <button class="btn" @onclick="ShowCreate">New form</button>
+        <button class="btn-secondary secondary" @onclick="Reload">Reload</button>
+    </div>
+
+    @if (_showCreate)
+    {
+        <div class="panel">
+            <h3>Create form</h3>
+            <div class="form-grid">
+                <div class="field"><label>Code</label><input @bind="_newCode" /></div>
+                <div class="field"><label>Name</label><input @bind="_newName" /></div>
+                <div class="field"><label>Entity type</label><input @bind="_newEntity" /></div>
+                <div class="field">
+                    <label>Module</label>
+                    <select @bind="_newModule">
+                        @foreach (ModuleCode m in Enum.GetValues<ModuleCode>())
+                        {
+                            <option value="@m">@m</option>
+                        }
+                    </select>
+                </div>
+            </div>
+            <div class="toolbar" style="margin-top:1rem">
+                <button class="btn" @onclick="CreateForm">Save form</button>
+                <button class="secondary" @onclick="() => _showCreate = false">Cancel</button>
+            </div>
+        </div>
+    }
+
+    <div class="panel">
+        <table class="table">
+            <thead>
+                <tr><th>Code</th><th>Name</th><th>Module</th><th>Entity</th><th>Fields</th><th></th></tr>
+            </thead>
+            <tbody>
+            @foreach (var f in _forms)
+            {
+                <tr>
+                    <td><span class="chip">@f.Code</span></td>
+                    <td>@f.Name</td>
+                    <td>@f.Module</td>
+                    <td>@f.EntityType</td>
+                    <td>@f.Fields.Count</td>
+                    <td><button class="secondary" @onclick="() => Select(f.Id)">Configure</button></td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}
+
+@if (_selected is not null)
+{
+    <div class="panel">
+        <h2>@_selected.Name <span class="chip">v@_selected.Version</span></h2>
+        <p class="muted">Field changes persist immediately to metadata tables.</p>
+
+        <h3>Add field</h3>
+        <div class="form-grid">
+            <div class="field"><label>Field key</label><input @bind="_fieldKey" /></div>
+            <div class="field"><label>Label</label><input @bind="_fieldLabel" /></div>
+            <div class="field">
+                <label>Type</label>
+                <select @bind="_fieldType">
+                    @foreach (FieldDataType t in Enum.GetValues<FieldDataType>())
+                    {
+                        <option value="@t">@t</option>
+                    }
+                </select>
+            </div>
+            <div class="field"><label>Required</label><input type="checkbox" @bind="_fieldRequired" /></div>
+        </div>
+        <div class="toolbar" style="margin-top:1rem">
+            <button class="btn" @onclick="AddField">Add field</button>
+        </div>
+
+        <h3>Fields</h3>
+        @foreach (var field in _selected.Fields.OrderBy(f => f.SortOrder))
+        {
+            <div class="field-card">
+                <div class="toolbar" style="justify-content:space-between">
+                    <div>
+                        <strong>@field.Label</strong> <span class="chip">@field.DataType</span>
+                        <div class="drag-hint">@field.FieldKey · order @field.SortOrder @(field.IsRequired ? "· required" : "")</div>
+                    </div>
+                    <div class="toolbar">
+                        <button class="secondary" @onclick="() => Move(field.Id, -1)">Up</button>
+                        <button class="secondary" @onclick="() => Move(field.Id, 1)">Down</button>
+                        <button class="btn-danger" @onclick="() => Deactivate(field.Id)">Hide</button>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private List<FormDefinitionDto>? _forms;
+    private FormDefinitionDto? _selected;
+    private bool _showCreate;
+    private string _newCode = "";
+    private string _newName = "";
+    private string _newEntity = "CustomEntity";
+    private ModuleCode _newModule = ModuleCode.Settings;
+    private string _fieldKey = "";
+    private string _fieldLabel = "";
+    private FieldDataType _fieldType = FieldDataType.Text;
+    private bool _fieldRequired;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!await AuthSession.SyncAsync(AuthState, State, Nav)) return;
+        await Reload();
+    }
+
+    private async Task Reload()
+    {
+        if (State.OrganizationId is null) return;
+        _forms = await Forms.ListFormsAsync(State.OrganizationId.Value, State.CompanyId);
+        if (_selected is not null)
+            _selected = await Forms.GetFormAsync(_selected.Id);
+    }
+
+    private void ShowCreate() => _showCreate = true;
+
+    private async Task CreateForm()
+    {
+        if (State.OrganizationId is null) return;
+        var created = await Forms.CreateFormAsync(new UpsertFormRequest
+        {
+            OrganizationId = State.OrganizationId.Value,
+            CompanyId = State.CompanyId,
+            Code = _newCode,
+            Name = _newName,
+            EntityType = _newEntity,
+            Module = _newModule,
+            Scope = FormScope.Company
+        });
+        await Forms.AddTabAsync(created.Id, "General", 1);
+        _showCreate = false;
+        await Reload();
+        await Select(created.Id);
+    }
+
+    private async Task Select(Guid id) => _selected = await Forms.GetFormAsync(id);
+
+    private async Task AddField()
+    {
+        if (_selected is null || string.IsNullOrWhiteSpace(_fieldKey)) return;
+        await Forms.AddFieldAsync(new UpsertFieldRequest
+        {
+            FormDefinitionId = _selected.Id,
+            FieldKey = _fieldKey,
+            Label = string.IsNullOrWhiteSpace(_fieldLabel) ? _fieldKey : _fieldLabel,
+            DataType = _fieldType,
+            IsRequired = _fieldRequired,
+            IsVisible = true,
+            SortOrder = _selected.Fields.Count + 1,
+            ShowInList = true
+        });
+        _fieldKey = ""; _fieldLabel = "";
+        await Select(_selected.Id);
+        await Reload();
+    }
+
+    private async Task Move(Guid fieldId, int delta)
+    {
+        if (_selected is null) return;
+        var ordered = _selected.Fields.OrderBy(f => f.SortOrder).Select(f => f.Id).ToList();
+        var idx = ordered.IndexOf(fieldId);
+        var newIdx = idx + delta;
+        if (idx < 0 || newIdx < 0 || newIdx >= ordered.Count) return;
+        (ordered[idx], ordered[newIdx]) = (ordered[newIdx], ordered[idx]);
+        await Forms.ReorderFieldsAsync(new ReorderFieldsRequest { FormDefinitionId = _selected.Id, FieldIdsInOrder = ordered });
+        await Select(_selected.Id);
+    }
+
+    private async Task Deactivate(Guid fieldId)
+    {
+        await Forms.DeactivateFieldAsync(fieldId);
+        if (_selected is not null) await Select(_selected.Id);
+        await Reload();
+    }
+}

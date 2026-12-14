@@ -1,0 +1,49 @@
+@inherits LayoutComponentBase
+@inject AppState State
+@inject NavigationManager Nav
+@inject AuthenticationStateProvider AuthStateProvider
+
+<div class="erp-shell">
+    <aside class="erp-nav">
+        <div class="brand">
+            <div class="brand-mark">GE</div>
+            <div>
+                <div class="brand-title">Global ERP</div>
+                <div class="brand-sub">Multi-Industry Platform</div>
+            </div>
+        </div>
+        <nav>
+            <NavLink href="/" Match="NavLinkMatch.All">Dashboard</NavLink>
+            <NavLink href="/forms">Form Builder</NavLink>
+            <NavLink href="/dynamic/CUSTOMER">Dynamic Forms</NavLink>
+            <NavLink href="/customers">Customers (CRM)</NavLink>
+            <NavLink href="/items">Inventory Items</NavLink>
+            <NavLink href="/employees">HR Employees</NavLink>
+            <NavLink href="/sales">Sales Orders</NavLink>
+            <NavLink href="/procurement">Purchase Orders</NavLink>
+            <NavLink href="/industries">Industry Packs</NavLink>
+            <NavLink href="/modules">All Modules</NavLink>
+            <NavLink href="/login">Login</NavLink>
+        </nav>
+        <div class="nav-foot">
+            <div>@(State.DisplayName ?? "Signed out")</div>
+            @if (State.IsAuthenticated)
+            {
+                <button class="secondary" style="margin-top:0.5rem;width:100%" @onclick="Logout">Sign out</button>
+            }
+        </div>
+    </aside>
+    <main class="erp-main">
+        @Body
+    </main>
+</div>
+
+@code {
+    private void Logout()
+    {
+        State.Clear();
+        if (AuthStateProvider is ErpAuthenticationStateProvider erpAuth)
+            erpAuth.NotifyStateChanged();
+        Nav.NavigateTo("/login");
+    }
+}

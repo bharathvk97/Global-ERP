@@ -1,0 +1,60 @@
+@page "/dynamic/{Code}"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@using Microsoft.AspNetCore.Authorization
+@inject IFormBuilderService Forms
+@inject AppState State
+@inject IModuleQueryService Modules
+@inject AuthenticationStateProvider AuthState
+@inject NavigationManager Nav
+
+<PageTitle>Dynamic Form · @Code</PageTitle>
+
+<div class="page-hero">
+    <div>
+        <h1>Dynamic form runtime</h1>
+        <p>Pick any seeded or custom form code. Industry packs ship with dedicated forms that extend core relational entities.</p>
+    </div>
+</div>
+
+<div class="toolbar">
+    <select @bind="_selectedCode" @bind:after="Load">
+        @foreach (var f in _summaries)
+        {
+            <option value="@f">@f</option>
+        }
+    </select>
+    <button class="btn" @onclick="Load">Load</button>
+</div>
+
+<DynamicFormRenderer Form="_form" Forms="Forms" />
+
+@code {
+    [Parameter] public string Code { get; set; } = "CUSTOMER";
+    private FormDefinitionDto? _form;
+    private string _selectedCode = "CUSTOMER";
+    private List<string> _summaries = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!await AuthSession.SyncAsync(AuthState, State, Nav)) return;
+        _selectedCode = Code;
+        if (State.OrganizationId is not null)
+        {
+            var raw = await Modules.ListFormsSummaryAsync(State.OrganizationId.Value, State.CompanyId);
+            _summaries = raw.Select(x =>
+            {
+                var json = System.Text.Json.JsonSerializer.Serialize(x);
+                using var doc = System.Text.Json.JsonDocument.Parse(json);
+                return doc.RootElement.GetProperty("code").GetString()!;
+            }).ToList();
+        }
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        if (State.OrganizationId is null) return;
+        _form = await Forms.GetFormByCodeAsync(State.OrganizationId.Value, State.CompanyId, _selectedCode);
+    }
+}

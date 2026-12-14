@@ -1,0 +1,20 @@
+Global Enterprise ERP - complete source package
+================================================
+Included:
+- GlobalErp.sln
+- README.md
+- docs/ (requirements + coverage)
+- src/GlobalErp.Domain
+- src/GlobalErp.Application
+- src/GlobalErp.Infrastructure (EF migrations included)
+- src/GlobalErp.Api
+- src/GlobalErp.Web
+- FILE-MANIFEST.txt
+- RUN-WINDOWS.bat
+
+Generated locally by .NET (not in zip):
+- bin/ and obj/
+- NuGet packages (dotnet restore)
+- SQLite DB (created on first run)
+
+Extract to C:\GlobalErp then run RUN-WINDOWS.bat
