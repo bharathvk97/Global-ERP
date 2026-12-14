@@ -21,8 +21,9 @@ Mapped from *The core ERP requirements.docx* (Global Enterprise ERP master speci
 | Sales / POS | Sales order/invoice, POS sale |
 | Security & audit | Users, roles, permissions, audit log, change history |
 | Workflow | Definitions, steps, instances, actions |
-| Notifications | Templates + messages |
-| AI / voice | Agent definitions, recommendations, voice logs |
+| Notifications | Templates + messages in SQL; UI `/notifications`; API `/api/notifications` |
+| AI / voice | Agent per module (seeded), recommendations, voice logs; panel on module screens; API `/api/ai` |
+| User instructions | `UserInstructions` SQL table + UI `/instructions`; applied when AI agents run |
 | Budget / performance | Budget plans/lines, targets, management alerts |
 | Analytics | Reports, dashboards, KPIs |
 | Industries 1–9 from doc | Automotive, Bakery, Footwear, Fresh food, Catering, Restaurant, Hotel, Laundry, Software/IT |

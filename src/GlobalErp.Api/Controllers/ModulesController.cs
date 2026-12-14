@@ -55,6 +55,20 @@ public class ModulesController : ControllerBase
         return Ok(await _modules.CreateCustomerAsync(orgId, companyId, request.Name, request.Email, request.Phone, ct));
     }
 
+    [HttpGet("leads")]
+    public async Task<IActionResult> Leads(CancellationToken ct)
+    {
+        var (orgId, companyId) = RequireTenant();
+        return Ok(await _modules.ListLeadsAsync(orgId, companyId, ct));
+    }
+
+    [HttpPost("leads")]
+    public async Task<IActionResult> CreateLead([FromBody] CreatePartyRequest request, CancellationToken ct)
+    {
+        var (orgId, companyId) = RequireCompanyTenant();
+        return Ok(await _modules.CreateLeadAsync(orgId, companyId, request.Name, request.Email, request.Phone, ct));
+    }
+
     [HttpGet("suppliers")]
     public async Task<IActionResult> Suppliers(CancellationToken ct)
     {
@@ -76,6 +90,20 @@ public class ModulesController : ControllerBase
         return Ok(await _modules.CreateItemAsync(orgId, companyId, request.Code, request.Name, request.ItemType, request.Price, ct));
     }
 
+    [HttpGet("warehouses")]
+    public async Task<IActionResult> Warehouses(CancellationToken ct)
+    {
+        var (orgId, companyId) = RequireTenant();
+        return Ok(await _modules.ListWarehousesAsync(orgId, companyId, ct));
+    }
+
+    [HttpPost("warehouses")]
+    public async Task<IActionResult> CreateWarehouse([FromBody] CreateWarehouseRequest request, CancellationToken ct)
+    {
+        var (orgId, companyId) = RequireCompanyTenant();
+        return Ok(await _modules.CreateWarehouseAsync(orgId, companyId, request.Code, request.Name, ct));
+    }
+
     [HttpGet("employees")]
     public async Task<IActionResult> Employees(CancellationToken ct)
     {
@@ -95,6 +123,76 @@ public class ModulesController : ControllerBase
     {
         var (orgId, companyId) = RequireTenant();
         return Ok(await _modules.ListPurchaseOrdersAsync(orgId, companyId, ct));
+    }
+
+    [HttpGet("chart-of-accounts")]
+    public async Task<IActionResult> ChartOfAccounts(CancellationToken ct)
+    {
+        var (orgId, companyId) = RequireTenant();
+        return Ok(await _modules.ListChartOfAccountsAsync(orgId, companyId, ct));
+    }
+
+    [HttpGet("journals")]
+    public async Task<IActionResult> Journals(CancellationToken ct)
+    {
+        var (orgId, companyId) = RequireTenant();
+        return Ok(await _modules.ListJournalsAsync(orgId, companyId, ct));
+    }
+
+    [HttpGet("tax-codes")]
+    public async Task<IActionResult> TaxCodes(CancellationToken ct)
+    {
+        var (orgId, companyId) = RequireTenant();
+        return Ok(await _modules.ListTaxCodesAsync(orgId, companyId, ct));
+    }
+
+    [HttpGet("boms")]
+    public async Task<IActionResult> Boms(CancellationToken ct)
+    {
+        var (orgId, companyId) = RequireTenant();
+        return Ok(await _modules.ListBomsAsync(orgId, companyId, ct));
+    }
+
+    [HttpGet("production-batches")]
+    public async Task<IActionResult> ProductionBatches(CancellationToken ct)
+    {
+        var (orgId, companyId) = RequireTenant();
+        return Ok(await _modules.ListProductionBatchesAsync(orgId, companyId, ct));
+    }
+
+    [HttpGet("price-lists")]
+    public async Task<IActionResult> PriceLists(CancellationToken ct)
+    {
+        var (orgId, companyId) = RequireTenant();
+        return Ok(await _modules.ListPriceListsAsync(orgId, companyId, ct));
+    }
+
+    [HttpGet("workflows")]
+    public async Task<IActionResult> Workflows(CancellationToken ct)
+    {
+        var (orgId, companyId) = RequireTenant();
+        return Ok(await _modules.ListWorkflowsAsync(orgId, companyId, ct));
+    }
+
+    [HttpGet("budgets")]
+    public async Task<IActionResult> Budgets(CancellationToken ct)
+    {
+        var (orgId, companyId) = RequireTenant();
+        return Ok(await _modules.ListBudgetsAsync(orgId, companyId, ct));
+    }
+
+    [HttpGet("kpis")]
+    public async Task<IActionResult> Kpis(CancellationToken ct)
+    {
+        var (orgId, companyId) = RequireTenant();
+        return Ok(await _modules.ListKpisAsync(orgId, companyId, ct));
+    }
+
+    [HttpGet("wms-tasks")]
+    public async Task<IActionResult> WmsTasks(CancellationToken ct)
+    {
+        var (orgId, companyId) = RequireTenant();
+        return Ok(await _modules.ListWmsTasksAsync(orgId, companyId, ct));
     }
 
     [HttpGet("industries")]
@@ -128,3 +226,4 @@ public class ModulesController : ControllerBase
 
 public record CreatePartyRequest(string Name, string? Email, string? Phone);
 public record CreateItemRequest(string Code, string Name, InventoryItemType ItemType, decimal Price);
+public record CreateWarehouseRequest(string Code, string Name);

@@ -1,0 +1,22 @@
+@page "/pricing"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@inject IModuleQueryService Modules
+@inject AppState State
+@inject AuthenticationStateProvider AuthState
+@inject NavigationManager Nav
+
+<PageTitle>Pricing · Global ERP</PageTitle>
+<div class="page-hero"><div><h1>Pricing &amp; promotions</h1><p>Price lists, customer groups and promotional engines shared by all industries.</p></div></div>
+<AiAgentPanel Module="ModuleCode.Pricing" />
+<div class="panel"><h3>Price lists</h3><DataTable Rows="_rows" /></div>
+
+@code {
+    private List<Dictionary<string, object?>>? _rows;
+    protected override async Task OnInitializedAsync()
+    {
+        if (!await AuthSession.SyncAsync(AuthState, State, Nav)) return;
+        if (State.OrganizationId is null) return;
+        _rows = RowParser.Parse(await Modules.ListPriceListsAsync(State.OrganizationId.Value, State.CompanyId));
+    }
+}

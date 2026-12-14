@@ -1,7 +1,9 @@
+using GlobalErp.Domain.Ai;
 using GlobalErp.Domain.Enums;
 using GlobalErp.Domain.Finance;
 using GlobalErp.Domain.Inventory;
 using GlobalErp.Domain.Metadata;
+using GlobalErp.Domain.Notifications;
 using GlobalErp.Domain.Organization;
 using GlobalErp.Domain.Security;
 using GlobalErp.Domain.Workflow;
@@ -27,31 +29,126 @@ public class ErpDbSeeder
     {
         await _db.Database.MigrateAsync(ct);
 
-        if (await _db.Organizations.AnyAsync(ct))
+        if (!await _db.Organizations.AnyAsync(ct))
+        {
+            _logger.LogInformation("Seeding Global ERP foundation data...");
+
+            SeedCountries();
+            SeedCurrencies();
+            SeedLanguages();
+            SeedModules();
+            var industries = SeedIndustryTemplates();
+            var org = SeedOrganization();
+            var company = SeedDemoCompany(org, industries);
+            SeedChartOfAccounts(org.Id, company.Id);
+            SeedWarehouseAndItems(org.Id, company.Id);
+            SeedAdminUser(org, company);
+            SeedNumberSequences(org.Id, company.Id);
+            SeedCoreForms(org.Id, company.Id);
+            SeedIndustryForms(org.Id, company.Id);
+            SeedSampleWorkflow(org.Id, company.Id);
+
+            await _db.SaveChangesAsync(ct);
+            _logger.LogInformation("Seed completed. Sign in with user 'admin' using SEED_ADMIN_PASSWORD.");
+        }
+        else
         {
             _logger.LogInformation("Database already seeded.");
-            return;
         }
 
-        _logger.LogInformation("Seeding Global ERP foundation data...");
+        await EnsurePlatformServicesAsync(ct);
+    }
 
-        SeedCountries();
-        SeedCurrencies();
-        SeedLanguages();
-        SeedModules();
-        var industries = SeedIndustryTemplates();
-        var org = SeedOrganization();
-        var company = SeedDemoCompany(org, industries);
-        SeedChartOfAccounts(org.Id, company.Id);
-        SeedWarehouseAndItems(org.Id, company.Id);
-        SeedAdminUser(org, company);
-        SeedNumberSequences(org.Id, company.Id);
-        SeedCoreForms(org.Id, company.Id);
-        SeedIndustryForms(org.Id, company.Id);
-        SeedSampleWorkflow(org.Id, company.Id);
+    /// <summary>
+    /// Idempotent seed for AI agents, notification templates, and starter user instructions.
+    /// </summary>
+    private async Task EnsurePlatformServicesAsync(CancellationToken ct)
+    {
+        var org = await _db.Organizations.AsNoTracking().OrderBy(x => x.CreatedAtUtc).FirstOrDefaultAsync(ct);
+        var company = await _db.Companies.AsNoTracking().OrderBy(x => x.CreatedAtUtc).FirstOrDefaultAsync(ct);
+        if (org is null || company is null) return;
+
+        if (!await _db.AiAgentDefinitions.AnyAsync(x => x.OrganizationId == org.Id, ct))
+        {
+            foreach (ModuleCode module in Enum.GetValues(typeof(ModuleCode)))
+            {
+                _db.AiAgentDefinitions.Add(new AiAgentDefinition
+                {
+                    OrganizationId = org.Id,
+                    CompanyId = company.Id,
+                    Code = $"AI-{module}",
+                    Name = $"{module} Agent",
+                    Purpose = "Recommendation",
+                    ModuleScope = module.ToString(),
+                    RequiresHumanApproval = true,
+                    IsActive = true,
+                    ConfigurationJson = $"{{\"module\":\"{module}\",\"usesUserInstructions\":true}}"
+                });
+            }
+            _db.AiAgentDefinitions.Add(new AiAgentDefinition
+            {
+                OrganizationId = org.Id,
+                CompanyId = company.Id,
+                Code = "AI-PLATFORM",
+                Name = "Platform Orchestrator",
+                Purpose = "Automation",
+                ModuleScope = "All",
+                RequiresHumanApproval = true,
+                IsActive = true
+            });
+        }
+
+        if (!await _db.NotificationTemplates.AnyAsync(x => x.OrganizationId == org.Id, ct))
+        {
+            _db.NotificationTemplates.AddRange(
+                new NotificationTemplate
+                {
+                    OrganizationId = org.Id, CompanyId = company.Id, Code = "AI_RECOMMENDATION",
+                    Name = "AI recommendation", Channel = NotificationChannel.InApp,
+                    SubjectTemplate = "AI recommendation ready", BodyTemplate = "{{details}}", LanguageCode = "en"
+                },
+                new NotificationTemplate
+                {
+                    OrganizationId = org.Id, CompanyId = company.Id, Code = "APPROVAL_PENDING",
+                    Name = "Approval pending", Channel = NotificationChannel.InApp,
+                    SubjectTemplate = "Approval required", BodyTemplate = "{{document}} awaits your approval.", LanguageCode = "en"
+                },
+                new NotificationTemplate
+                {
+                    OrganizationId = org.Id, CompanyId = company.Id, Code = "STOCK_LOW",
+                    Name = "Low stock alert", Channel = NotificationChannel.InApp,
+                    SubjectTemplate = "Low stock", BodyTemplate = "Item {{item}} is below reorder level.", LanguageCode = "en"
+                });
+        }
+
+        if (!await _db.UserInstructions.AnyAsync(x => x.OrganizationId == org.Id, ct))
+        {
+            _db.UserInstructions.AddRange(
+                new UserInstruction
+                {
+                    OrganizationId = org.Id, CompanyId = company.Id, Module = ModuleCode.CRM,
+                    InstructionType = "AIPrompt", Title = "CRM follow-up policy",
+                    Content = "Prioritize leads older than 3 days without contact. Never recommend auto-discount above 10% without approval.",
+                    Priority = 100, ApplyToAiAgents = true
+                },
+                new UserInstruction
+                {
+                    OrganizationId = org.Id, CompanyId = company.Id, Module = ModuleCode.Inventory,
+                    InstructionType = "Policy", Title = "Stock reorder rule",
+                    Content = "Suggest purchase requisitions when on-hand falls below reorder level. Prefer FEFO for expiry-tracked items.",
+                    Priority = 90, ApplyToAiAgents = true
+                },
+                new UserInstruction
+                {
+                    OrganizationId = org.Id, CompanyId = company.Id, Module = ModuleCode.Finance,
+                    InstructionType = "SOP", Title = "Period close checklist",
+                    Content = "Before period close: post all journals, reconcile bank, clear suspense, and confirm tax documents.",
+                    Priority = 80, ApplyToAiAgents = true
+                });
+        }
 
         await _db.SaveChangesAsync(ct);
-        _logger.LogInformation("Seed completed. Sign in with user 'admin' using SEED_ADMIN_PASSWORD.");
+        _logger.LogInformation("Platform AI/notifications/instructions ensured.");
     }
 
     private void SeedCountries()

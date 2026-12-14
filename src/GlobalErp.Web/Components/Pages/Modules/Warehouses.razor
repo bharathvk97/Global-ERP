@@ -1,0 +1,42 @@
+@page "/warehouses"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@inject IModuleQueryService Modules
+@inject AppState State
+@inject AuthenticationStateProvider AuthState
+@inject NavigationManager Nav
+
+<PageTitle>Warehouses · Global ERP</PageTitle>
+<div class="page-hero"><div><h1>Inventory warehouses</h1><p>Warehouse masters feeding stock, WMS and industry van/store flows.</p></div></div>
+<AiAgentPanel Module="ModuleCode.Inventory" />
+<div class="panel">
+    <h3>Quick create</h3>
+    <div class="form-grid">
+        <div class="field"><label>Code</label><input @bind="_code" /></div>
+        <div class="field"><label>Name</label><input @bind="_name" /></div>
+    </div>
+    <div class="toolbar" style="margin-top:1rem"><button class="btn" @onclick="Create">Create warehouse</button></div>
+</div>
+<div class="panel"><DataTable Rows="_rows" /></div>
+
+@code {
+    private List<Dictionary<string, object?>>? _rows;
+    private string _code = ""; private string _name = "";
+    protected override async Task OnInitializedAsync()
+    {
+        if (!await AuthSession.SyncAsync(AuthState, State, Nav)) return;
+        await Load();
+    }
+    private async Task Load()
+    {
+        if (State.OrganizationId is null) return;
+        _rows = RowParser.Parse(await Modules.ListWarehousesAsync(State.OrganizationId.Value, State.CompanyId));
+    }
+    private async Task Create()
+    {
+        if (State.OrganizationId is null || State.CompanyId is null || string.IsNullOrWhiteSpace(_code)) return;
+        await Modules.CreateWarehouseAsync(State.OrganizationId.Value, State.CompanyId.Value, _code, string.IsNullOrWhiteSpace(_name) ? _code : _name);
+        _code = ""; _name = "";
+        await Load();
+    }
+}

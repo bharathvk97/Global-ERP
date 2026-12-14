@@ -1,0 +1,22 @@
+@page "/analytics"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@inject IModuleQueryService Modules
+@inject AppState State
+@inject AuthenticationStateProvider AuthState
+@inject NavigationManager Nav
+
+<PageTitle>Analytics · Global ERP</PageTitle>
+<div class="page-hero"><div><h1>Analytics &amp; KPIs</h1><p>Report and KPI definitions for management dashboards.</p></div></div>
+<AiAgentPanel Module="ModuleCode.Analytics" />
+<div class="panel"><h3>KPI definitions</h3><DataTable Rows="_rows" /></div>
+
+@code {
+    private List<Dictionary<string, object?>>? _rows;
+    protected override async Task OnInitializedAsync()
+    {
+        if (!await AuthSession.SyncAsync(AuthState, State, Nav)) return;
+        if (State.OrganizationId is null) return;
+        _rows = RowParser.Parse(await Modules.ListKpisAsync(State.OrganizationId.Value, State.CompanyId));
+    }
+}

@@ -1,0 +1,26 @@
+@page "/production"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@inject IModuleQueryService Modules
+@inject AppState State
+@inject AuthenticationStateProvider AuthState
+@inject NavigationManager Nav
+
+<PageTitle>Production · Global ERP</PageTitle>
+<div class="page-hero"><div><h1>Production &amp; costing</h1><p>BOMs, batches, consumption and yield — shared by bakery, fresh food, footwear and more.</p></div></div>
+<AiAgentPanel Module="ModuleCode.Production" />
+<div class="panel"><h3>Bills of materials</h3><DataTable Rows="_boms" /></div>
+<div class="panel"><h3>Production batches</h3><DataTable Rows="_batches" /></div>
+<p class="muted">Add org-specific production fields via Form Builder entity PRODUCTION_BATCH.</p>
+
+@code {
+    private List<Dictionary<string, object?>>? _boms;
+    private List<Dictionary<string, object?>>? _batches;
+    protected override async Task OnInitializedAsync()
+    {
+        if (!await AuthSession.SyncAsync(AuthState, State, Nav)) return;
+        if (State.OrganizationId is null) return;
+        _boms = RowParser.Parse(await Modules.ListBomsAsync(State.OrganizationId.Value, State.CompanyId));
+        _batches = RowParser.Parse(await Modules.ListProductionBatchesAsync(State.OrganizationId.Value, State.CompanyId));
+    }
+}

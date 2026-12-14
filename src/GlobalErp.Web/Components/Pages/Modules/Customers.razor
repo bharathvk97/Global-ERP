@@ -14,6 +14,7 @@
         <p>Core relational customer master with industry extension fields via the dynamic form engine.</p>
     </div>
 </div>
+<AiAgentPanel Module="ModuleCode.CRM" />
 
 <div class="panel">
     <h3>Quick create</h3>
@@ -47,7 +48,7 @@
     private async Task Load()
     {
         if (State.OrganizationId is null) return;
-        _rows = Parse(await Modules.ListCustomersAsync(State.OrganizationId.Value, State.CompanyId));
+        _rows = RowParser.Parse(await Modules.ListCustomersAsync(State.OrganizationId.Value, State.CompanyId));
     }
 
     private async Task Create()
@@ -56,20 +57,5 @@
         await Modules.CreateCustomerAsync(State.OrganizationId.Value, State.CompanyId.Value, _name, _email, _phone);
         _name = ""; _email = null; _phone = null;
         await Load();
-    }
-
-    private static List<Dictionary<string, object?>> Parse(IReadOnlyList<object> raw)
-    {
-        var list = new List<Dictionary<string, object?>>();
-        foreach (var item in raw)
-        {
-            var json = System.Text.Json.JsonSerializer.Serialize(item);
-            using var doc = System.Text.Json.JsonDocument.Parse(json);
-            var dict = new Dictionary<string, object?>();
-            foreach (var prop in doc.RootElement.EnumerateObject())
-                dict[prop.Name] = prop.Value.ToString();
-            list.Add(dict);
-        }
-        return list;
     }
 }

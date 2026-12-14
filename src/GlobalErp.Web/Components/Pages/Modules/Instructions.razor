@@ -1,0 +1,125 @@
+@page "/instructions"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@inject IUserInstructionService InstructionSvc
+@inject AppState State
+@inject AuthenticationStateProvider AuthState
+@inject NavigationManager Nav
+
+<PageTitle>User instructions · Global ERP</PageTitle>
+<div class="page-hero">
+    <div>
+        <h1>User instructions (SQL)</h1>
+        <p>Store operational policies, SOPs and AI prompts per organization/company/module. AI agents load these from SQL Server at runtime.</p>
+    </div>
+</div>
+<AiAgentPanel Module="ModuleCode.Settings" />
+
+<div class="panel">
+    <h3>Add instruction</h3>
+    <div class="form-grid">
+        <div class="field"><label>Title</label><input @bind="_title" /></div>
+        <div class="field">
+            <label>Module</label>
+            <select @bind="_module">
+                @foreach (ModuleCode m in Enum.GetValues<ModuleCode>())
+                {
+                    <option value="@m">@m</option>
+                }
+            </select>
+        </div>
+        <div class="field">
+            <label>Type</label>
+            <select @bind="_type">
+                <option>Operational</option>
+                <option>AIPrompt</option>
+                <option>Policy</option>
+                <option>SOP</option>
+            </select>
+        </div>
+        <div class="field"><label>Priority</label><input type="number" @bind="_priority" /></div>
+        <div class="field" style="grid-column:1/-1"><label>Content</label><textarea @bind="_content" rows="4"></textarea></div>
+        <div class="field"><label>Apply to AI agents</label><input type="checkbox" @bind="_applyAi" /></div>
+    </div>
+    <div class="toolbar" style="margin-top:1rem"><button class="btn" @onclick="Save">Save to SQL Server</button></div>
+</div>
+
+<div class="panel">
+    <h3>Stored instructions</h3>
+    @if (_rows is null) { <p class="muted">Loading…</p> }
+    else
+    {
+        <table class="table">
+            <thead><tr><th>Module</th><th>Type</th><th>Title</th><th>Priority</th><th>AI</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var r in _rows)
+            {
+                <tr>
+                    <td>@r.GetValueOrDefault("Module")</td>
+                    <td>@r.GetValueOrDefault("InstructionType")</td>
+                    <td>
+                        <strong>@r.GetValueOrDefault("Title")</strong>
+                        <div class="muted">@r.GetValueOrDefault("Content")</div>
+                    </td>
+                    <td>@r.GetValueOrDefault("Priority")</td>
+                    <td>@r.GetValueOrDefault("ApplyToAiAgents")</td>
+                    <td>
+                        @if (Guid.TryParse(r.GetValueOrDefault("Id")?.ToString(), out var id))
+                        {
+                            <button class="btn-danger" @onclick="() => Deactivate(id)">Deactivate</button>
+                        }
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    }
+</div>
+
+@code {
+    private List<Dictionary<string, object?>>? _rows;
+    private string _title = "";
+    private string _content = "";
+    private string _type = "Operational";
+    private ModuleCode _module = ModuleCode.CRM;
+    private int _priority = 10;
+    private bool _applyAi = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!await AuthSession.SyncAsync(AuthState, State, Nav)) return;
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        if (State.OrganizationId is null) return;
+        _rows = RowParser.Parse(await InstructionSvc.ListAsync(State.OrganizationId.Value, State.CompanyId));
+    }
+
+    private async Task Save()
+    {
+        if (State.OrganizationId is null || string.IsNullOrWhiteSpace(_title) || string.IsNullOrWhiteSpace(_content)) return;
+        await InstructionSvc.UpsertAsync(new UpsertUserInstructionRequest
+        {
+            OrganizationId = State.OrganizationId.Value,
+            CompanyId = State.CompanyId,
+            UserId = State.UserId,
+            Module = _module,
+            InstructionType = _type,
+            Title = _title,
+            Content = _content,
+            Priority = _priority,
+            ApplyToAiAgents = _applyAi,
+            IsActive = true
+        });
+        _title = ""; _content = "";
+        await Load();
+    }
+
+    private async Task Deactivate(Guid id)
+    {
+        await InstructionSvc.DeactivateAsync(id);
+        await Load();
+    }
+}

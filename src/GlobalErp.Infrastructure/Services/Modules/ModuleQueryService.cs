@@ -22,10 +22,14 @@ public class ModuleQueryService : IModuleQueryService
         var forms = await _db.FormDefinitions.CountAsync(x => x.OrganizationId == organizationId && x.IsActive, ct);
         var industries = await _db.CompanyIndustries.CountAsync(x => x.OrganizationId == organizationId && (companyId == null || x.CompanyId == companyId), ct);
         var openAlerts = await _db.ManagementAlerts.CountAsync(x => x.OrganizationId == organizationId && x.Status == "Open", ct);
+        var unreadNotifications = await _db.NotificationMessages.CountAsync(x => x.OrganizationId == organizationId && !x.IsRead, ct);
+        var aiAgents = await _db.AiAgentDefinitions.CountAsync(x => x.OrganizationId == organizationId && x.IsActive, ct);
+        var instructions = await _db.UserInstructions.CountAsync(x => x.OrganizationId == organizationId && x.IsActive, ct);
         var beds = await _db.HospitalBeds.CountAsync(x => x.OrganizationId == organizationId, ct);
         return new
         {
-            customers, items, employees, salesOrders, purchaseOrders, forms, industries, openAlerts, beds,
+            customers, items, employees, salesOrders, purchaseOrders, forms, industries, openAlerts,
+            unreadNotifications, aiAgents, instructions, beds,
             modules = Enum.GetNames(typeof(ModuleCode)),
             message = "Global multi-industry ERP operational dashboard"
         };
@@ -36,6 +40,13 @@ public class ModuleQueryService : IModuleQueryService
             .Where(x => x.OrganizationId == organizationId && (companyId == null || x.CompanyId == companyId) && !x.IsDeleted)
             .OrderBy(x => x.Name)
             .Select(x => (object)new { x.Id, x.CustomerCode, x.Name, x.CustomerType, x.Email, x.Phone, x.CreditLimit, x.IsActive })
+            .ToListAsync(ct);
+
+    public async Task<IReadOnlyList<object>> ListLeadsAsync(Guid organizationId, Guid? companyId, CancellationToken ct = default) =>
+        await _db.Leads.AsNoTracking()
+            .Where(x => x.OrganizationId == organizationId && (companyId == null || x.CompanyId == companyId) && !x.IsDeleted)
+            .OrderByDescending(x => x.CreatedAtUtc)
+            .Select(x => (object)new { x.Id, x.LeadNumber, x.Name, Status = x.Status.ToString(), x.Email, x.Phone, x.Source })
             .ToListAsync(ct);
 
     public async Task<IReadOnlyList<object>> ListSuppliersAsync(Guid organizationId, Guid? companyId, CancellationToken ct = default) =>
@@ -50,6 +61,13 @@ public class ModuleQueryService : IModuleQueryService
             .Where(x => x.OrganizationId == organizationId && (companyId == null || x.CompanyId == companyId) && !x.IsDeleted)
             .OrderBy(x => x.ItemCode)
             .Select(x => (object)new { x.Id, x.ItemCode, x.Name, ItemType = x.ItemType.ToString(), x.BaseUom, x.SellingPrice, x.IsActive })
+            .ToListAsync(ct);
+
+    public async Task<IReadOnlyList<object>> ListWarehousesAsync(Guid organizationId, Guid? companyId, CancellationToken ct = default) =>
+        await _db.Warehouses.AsNoTracking()
+            .Where(x => x.OrganizationId == organizationId && (companyId == null || x.CompanyId == companyId) && !x.IsDeleted)
+            .OrderBy(x => x.Code)
+            .Select(x => (object)new { x.Id, x.Code, x.Name, x.IsActive })
             .ToListAsync(ct);
 
     public async Task<IReadOnlyList<object>> ListEmployeesAsync(Guid organizationId, Guid? companyId, CancellationToken ct = default) =>
@@ -71,6 +89,78 @@ public class ModuleQueryService : IModuleQueryService
             .Where(x => x.OrganizationId == organizationId && (companyId == null || x.CompanyId == companyId) && !x.IsDeleted)
             .OrderByDescending(x => x.PoDate)
             .Select(x => (object)new { x.Id, x.PoNumber, x.PoDate, Status = x.Status.ToString(), x.GrandTotal, x.CurrencyCode })
+            .ToListAsync(ct);
+
+    public async Task<IReadOnlyList<object>> ListChartOfAccountsAsync(Guid organizationId, Guid? companyId, CancellationToken ct = default) =>
+        await _db.ChartOfAccounts.AsNoTracking()
+            .Where(x => x.OrganizationId == organizationId && (companyId == null || x.CompanyId == null || x.CompanyId == companyId) && !x.IsDeleted)
+            .OrderBy(x => x.AccountCode)
+            .Select(x => (object)new { x.Id, x.AccountCode, x.AccountName, AccountType = x.AccountType.ToString(), x.IsActive })
+            .ToListAsync(ct);
+
+    public async Task<IReadOnlyList<object>> ListJournalsAsync(Guid organizationId, Guid? companyId, CancellationToken ct = default) =>
+        await _db.JournalEntries.AsNoTracking()
+            .Where(x => x.OrganizationId == organizationId && (companyId == null || x.CompanyId == companyId) && !x.IsDeleted)
+            .OrderByDescending(x => x.JournalDate)
+            .Take(100)
+            .Select(x => (object)new { x.Id, x.JournalNumber, x.JournalDate, Status = x.Status.ToString(), x.Description })
+            .ToListAsync(ct);
+
+    public async Task<IReadOnlyList<object>> ListTaxCodesAsync(Guid organizationId, Guid? companyId, CancellationToken ct = default) =>
+        await _db.TaxCodes.AsNoTracking()
+            .Where(x => x.OrganizationId == organizationId && (companyId == null || x.CompanyId == null || x.CompanyId == companyId) && !x.IsDeleted)
+            .OrderBy(x => x.Code)
+            .Select(x => (object)new { x.Id, x.Code, x.Name, x.Rate, x.CountryCode, x.IsActive })
+            .ToListAsync(ct);
+
+    public async Task<IReadOnlyList<object>> ListBomsAsync(Guid organizationId, Guid? companyId, CancellationToken ct = default) =>
+        await _db.BillsOfMaterials.AsNoTracking()
+            .Where(x => x.OrganizationId == organizationId && (companyId == null || x.CompanyId == companyId) && !x.IsDeleted)
+            .OrderBy(x => x.BomCode)
+            .Select(x => (object)new { x.Id, x.BomCode, x.Name, x.Version, x.IsActive })
+            .ToListAsync(ct);
+
+    public async Task<IReadOnlyList<object>> ListProductionBatchesAsync(Guid organizationId, Guid? companyId, CancellationToken ct = default) =>
+        await _db.ProductionBatches.AsNoTracking()
+            .Where(x => x.OrganizationId == organizationId && (companyId == null || x.CompanyId == companyId) && !x.IsDeleted)
+            .OrderByDescending(x => x.CreatedAtUtc)
+            .Select(x => (object)new { x.Id, x.BatchNumber, Status = x.Status.ToString(), x.PlannedQuantity, x.ProducedQuantity })
+            .ToListAsync(ct);
+
+    public async Task<IReadOnlyList<object>> ListPriceListsAsync(Guid organizationId, Guid? companyId, CancellationToken ct = default) =>
+        await _db.PriceLists.AsNoTracking()
+            .Where(x => x.OrganizationId == organizationId && (companyId == null || x.CompanyId == companyId) && !x.IsDeleted)
+            .OrderBy(x => x.Code)
+            .Select(x => (object)new { x.Id, x.Code, x.Name, x.CurrencyCode, x.IsActive })
+            .ToListAsync(ct);
+
+    public async Task<IReadOnlyList<object>> ListWorkflowsAsync(Guid organizationId, Guid? companyId, CancellationToken ct = default) =>
+        await _db.WorkflowDefinitions.AsNoTracking()
+            .Where(x => x.OrganizationId == organizationId && (companyId == null || x.CompanyId == null || x.CompanyId == companyId) && x.IsActive)
+            .OrderBy(x => x.Code)
+            .Select(x => (object)new { x.Id, x.Code, x.Name, Module = x.Module.ToString(), x.IsActive })
+            .ToListAsync(ct);
+
+    public async Task<IReadOnlyList<object>> ListBudgetsAsync(Guid organizationId, Guid? companyId, CancellationToken ct = default) =>
+        await _db.BudgetPlans.AsNoTracking()
+            .Where(x => x.OrganizationId == organizationId && (companyId == null || x.CompanyId == companyId) && !x.IsDeleted)
+            .OrderByDescending(x => x.CreatedAtUtc)
+            .Select(x => (object)new { x.Id, x.Code, x.Name, Period = x.PeriodType.ToString(), Status = x.Status.ToString() })
+            .ToListAsync(ct);
+
+    public async Task<IReadOnlyList<object>> ListKpisAsync(Guid organizationId, Guid? companyId, CancellationToken ct = default) =>
+        await _db.KpiDefinitions.AsNoTracking()
+            .Where(x => x.OrganizationId == organizationId && (companyId == null || x.CompanyId == null || x.CompanyId == companyId) && x.IsActive)
+            .OrderBy(x => x.Code)
+            .Select(x => (object)new { x.Id, x.Code, x.Name, x.FormulaKey, x.Unit, Module = x.Module.HasValue ? x.Module.ToString() : null })
+            .ToListAsync(ct);
+
+    public async Task<IReadOnlyList<object>> ListWmsTasksAsync(Guid organizationId, Guid? companyId, CancellationToken ct = default) =>
+        await _db.WmsTasks.AsNoTracking()
+            .Where(x => x.OrganizationId == organizationId && (companyId == null || x.CompanyId == companyId) && !x.IsDeleted)
+            .OrderByDescending(x => x.CreatedAtUtc)
+            .Take(100)
+            .Select(x => (object)new { x.Id, x.TaskNumber, x.TaskType, Status = x.Status.ToString(), x.WarehouseId })
             .ToListAsync(ct);
 
     public async Task<IReadOnlyList<object>> ListIndustryTemplatesAsync(CancellationToken ct = default) =>
@@ -149,5 +239,38 @@ public class ModuleQueryService : IModuleQueryService
         _db.Items.Add(item);
         await _db.SaveChangesAsync(ct);
         return new { item.Id, item.ItemCode, item.Name };
+    }
+
+    public async Task<object> CreateLeadAsync(Guid organizationId, Guid companyId, string name, string? email, string? phone, CancellationToken ct = default)
+    {
+        var lead = new Lead
+        {
+            OrganizationId = organizationId,
+            CompanyId = companyId,
+            LeadNumber = $"LD-{DateTime.UtcNow:yyyyMMddHHmmss}",
+            Name = name,
+            Email = email,
+            Phone = phone,
+            Status = LeadStatus.New,
+            Source = "Manual"
+        };
+        _db.Leads.Add(lead);
+        await _db.SaveChangesAsync(ct);
+        return new { lead.Id, lead.LeadNumber, lead.Name };
+    }
+
+    public async Task<object> CreateWarehouseAsync(Guid organizationId, Guid companyId, string code, string name, CancellationToken ct = default)
+    {
+        var wh = new Warehouse
+        {
+            OrganizationId = organizationId,
+            CompanyId = companyId,
+            Code = code,
+            Name = name,
+            IsActive = true
+        };
+        _db.Warehouses.Add(wh);
+        await _db.SaveChangesAsync(ct);
+        return new { wh.Id, wh.Code, wh.Name };
     }
 }

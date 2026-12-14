@@ -44,7 +44,27 @@ else
                         }
                     </select>
                 </div>
+                <div class="field">
+                    <label>Scope</label>
+                    <select @bind="_newScope">
+                        @foreach (FormScope s in Enum.GetValues<FormScope>())
+                        {
+                            <option value="@s">@s</option>
+                        }
+                    </select>
+                </div>
+                <div class="field">
+                    <label>Industry (optional)</label>
+                    <select @bind="_newIndustry">
+                        <option value="">(none)</option>
+                        @foreach (IndustryCode i in Enum.GetValues<IndustryCode>())
+                        {
+                            <option value="@i">@i</option>
+                        }
+                    </select>
+                </div>
             </div>
+            <p class="muted" style="margin-top:0.75rem">Company scope binds fields to the signed-in organization/company. Industry scope applies when that industry pack is active. Values for non-core fields store in EntityExtensionValue (SQL).</p>
             <div class="toolbar" style="margin-top:1rem">
                 <button class="btn" @onclick="CreateForm">Save form</button>
                 <button class="secondary" @onclick="() => _showCreate = false">Cancel</button>
@@ -127,6 +147,8 @@ else
     private string _newName = "";
     private string _newEntity = "CustomEntity";
     private ModuleCode _newModule = ModuleCode.Settings;
+    private FormScope _newScope = FormScope.Company;
+    private string _newIndustry = "";
     private string _fieldKey = "";
     private string _fieldLabel = "";
     private FieldDataType _fieldType = FieldDataType.Text;
@@ -151,15 +173,17 @@ else
     private async Task CreateForm()
     {
         if (State.OrganizationId is null) return;
+        IndustryCode? industry = Enum.TryParse<IndustryCode>(_newIndustry, out var parsedIndustry) ? parsedIndustry : null;
         var created = await Forms.CreateFormAsync(new UpsertFormRequest
         {
             OrganizationId = State.OrganizationId.Value,
-            CompanyId = State.CompanyId,
+            CompanyId = _newScope == FormScope.Global ? null : State.CompanyId,
             Code = _newCode,
             Name = _newName,
             EntityType = _newEntity,
             Module = _newModule,
-            Scope = FormScope.Company
+            Scope = _newScope,
+            IndustryCode = industry
         });
         await Forms.AddTabAsync(created.Id, "General", 1);
         _showCreate = false;

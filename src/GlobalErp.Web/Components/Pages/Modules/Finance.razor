@@ -1,0 +1,25 @@
+@page "/finance"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@inject IModuleQueryService Modules
+@inject AppState State
+@inject AuthenticationStateProvider AuthState
+@inject NavigationManager Nav
+
+<PageTitle>Finance · Global ERP</PageTitle>
+<div class="page-hero"><div><h1>Finance &amp; accounting</h1><p>Chart of accounts, journals, banks and financial controls shared across industries.</p></div></div>
+<AiAgentPanel Module="ModuleCode.Finance" />
+<div class="panel"><h3>Chart of accounts</h3><DataTable Rows="_coa" /></div>
+<div class="panel"><h3>Journal entries</h3><DataTable Rows="_journals" /></div>
+
+@code {
+    private List<Dictionary<string, object?>>? _coa;
+    private List<Dictionary<string, object?>>? _journals;
+    protected override async Task OnInitializedAsync()
+    {
+        if (!await AuthSession.SyncAsync(AuthState, State, Nav)) return;
+        if (State.OrganizationId is null) return;
+        _coa = RowParser.Parse(await Modules.ListChartOfAccountsAsync(State.OrganizationId.Value, State.CompanyId));
+        _journals = RowParser.Parse(await Modules.ListJournalsAsync(State.OrganizationId.Value, State.CompanyId));
+    }
+}

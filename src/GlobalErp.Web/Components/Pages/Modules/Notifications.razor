@@ -1,0 +1,101 @@
+@page "/notifications"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@inject INotificationService NotificationSvc
+@inject AppState State
+@inject AuthenticationStateProvider AuthState
+@inject NavigationManager Nav
+
+<PageTitle>Notifications · Global ERP</PageTitle>
+<div class="page-hero"><div><h1>SQL Server notifications</h1><p>Templates and messages are persisted in the ERP database (NotificationTemplates / NotificationMessages).</p></div></div>
+<AiAgentPanel Module="ModuleCode.Notifications" />
+
+<div class="panel">
+    <h3>Send in-app notification</h3>
+    <div class="form-grid">
+        <div class="field"><label>Subject</label><input @bind="_subject" /></div>
+        <div class="field"><label>Severity</label>
+            <select @bind="_severity"><option>Info</option><option>Warning</option><option>Critical</option></select>
+        </div>
+        <div class="field" style="grid-column:1/-1"><label>Body</label><textarea @bind="_body" rows="3"></textarea></div>
+    </div>
+    <div class="toolbar" style="margin-top:1rem"><button class="btn" @onclick="Send">Send &amp; store</button></div>
+</div>
+
+<div class="panel">
+    <div class="toolbar" style="justify-content:space-between">
+        <h3 style="margin:0">Inbox</h3>
+        <button class="secondary" @onclick="Load">Refresh</button>
+    </div>
+    @if (_rows is null) { <p class="muted">Loading…</p> }
+    else
+    {
+        <table class="table">
+            <thead><tr><th>Subject</th><th>Module</th><th>Severity</th><th>Status</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var r in _rows)
+            {
+                <tr>
+                    <td>@r.GetValueOrDefault("Subject")</td>
+                    <td>@r.GetValueOrDefault("Module")</td>
+                    <td>@r.GetValueOrDefault("Severity")</td>
+                    <td>@(string.Equals(r.GetValueOrDefault("IsRead")?.ToString(), "True", StringComparison.OrdinalIgnoreCase) ? "Read" : "Unread")</td>
+                    <td>
+                        @if (Guid.TryParse(r.GetValueOrDefault("Id")?.ToString(), out var id) && !string.Equals(r.GetValueOrDefault("IsRead")?.ToString(), "True", StringComparison.OrdinalIgnoreCase))
+                        {
+                            <button class="secondary" @onclick="() => MarkRead(id)">Mark read</button>
+                        }
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    }
+</div>
+
+<div class="panel"><h3>Templates</h3><DataTable Rows="_templates" /></div>
+
+@code {
+    private List<Dictionary<string, object?>>? _rows;
+    private List<Dictionary<string, object?>>? _templates;
+    private string _subject = "";
+    private string _body = "";
+    private string _severity = "Info";
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!await AuthSession.SyncAsync(AuthState, State, Nav)) return;
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        if (State.OrganizationId is null) return;
+        _rows = RowParser.Parse(await NotificationSvc.ListMessagesAsync(State.OrganizationId.Value, State.CompanyId, State.UserId));
+        _templates = RowParser.Parse(await NotificationSvc.ListTemplatesAsync(State.OrganizationId.Value, State.CompanyId));
+    }
+
+    private async Task Send()
+    {
+        if (State.OrganizationId is null || string.IsNullOrWhiteSpace(_subject)) return;
+        await NotificationSvc.SendAsync(new SendNotificationRequest
+        {
+            OrganizationId = State.OrganizationId.Value,
+            CompanyId = State.CompanyId,
+            UserId = State.UserId,
+            Channel = NotificationChannel.InApp,
+            Module = ModuleCode.Notifications,
+            Subject = _subject,
+            Body = _body,
+            Severity = _severity
+        });
+        _subject = ""; _body = "";
+        await Load();
+    }
+
+    private async Task MarkRead(Guid id)
+    {
+        await NotificationSvc.MarkReadAsync(id);
+        await Load();
+    }
+}

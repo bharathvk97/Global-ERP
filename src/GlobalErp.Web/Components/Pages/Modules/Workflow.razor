@@ -1,0 +1,22 @@
+@page "/workflow"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@inject IModuleQueryService Modules
+@inject AppState State
+@inject AuthenticationStateProvider AuthState
+@inject NavigationManager Nav
+
+<PageTitle>Workflow · Global ERP</PageTitle>
+<div class="page-hero"><div><h1>Workflow &amp; approvals</h1><p>Configurable multi-step approvals for documents across modules.</p></div></div>
+<AiAgentPanel Module="ModuleCode.Workflow" />
+<div class="panel"><h3>Workflow definitions</h3><DataTable Rows="_rows" /></div>
+
+@code {
+    private List<Dictionary<string, object?>>? _rows;
+    protected override async Task OnInitializedAsync()
+    {
+        if (!await AuthSession.SyncAsync(AuthState, State, Nav)) return;
+        if (State.OrganizationId is null) return;
+        _rows = RowParser.Parse(await Modules.ListWorkflowsAsync(State.OrganizationId.Value, State.CompanyId));
+    }
+}

@@ -1,0 +1,46 @@
+@page "/leads"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@inject IModuleQueryService Modules
+@inject AppState State
+@inject AuthenticationStateProvider AuthState
+@inject NavigationManager Nav
+
+<PageTitle>Leads · CRM</PageTitle>
+<div class="page-hero"><div><h1>CRM leads</h1><p>Lead pipeline with optional company-specific fields from the Form Builder.</p></div></div>
+<AiAgentPanel Module="ModuleCode.CRM" />
+<div class="panel">
+    <h3>Quick create</h3>
+    <div class="form-grid">
+        <div class="field"><label>Name</label><input @bind="_name" /></div>
+        <div class="field"><label>Email</label><input @bind="_email" /></div>
+        <div class="field"><label>Phone</label><input @bind="_phone" /></div>
+    </div>
+    <div class="toolbar" style="margin-top:1rem">
+        <button class="btn" @onclick="Create">Create lead</button>
+        <a class="secondary" href="/dynamic/LEAD" style="padding:0.7rem 1rem;border-radius:12px;border:1px solid var(--line);text-decoration:none;color:inherit">Open LEAD form</a>
+    </div>
+</div>
+<div class="panel"><DataTable Rows="_rows" /></div>
+
+@code {
+    private List<Dictionary<string, object?>>? _rows;
+    private string _name = ""; private string? _email; private string? _phone;
+    protected override async Task OnInitializedAsync()
+    {
+        if (!await AuthSession.SyncAsync(AuthState, State, Nav)) return;
+        await Load();
+    }
+    private async Task Load()
+    {
+        if (State.OrganizationId is null) return;
+        _rows = RowParser.Parse(await Modules.ListLeadsAsync(State.OrganizationId.Value, State.CompanyId));
+    }
+    private async Task Create()
+    {
+        if (State.OrganizationId is null || State.CompanyId is null || string.IsNullOrWhiteSpace(_name)) return;
+        await Modules.CreateLeadAsync(State.OrganizationId.Value, State.CompanyId.Value, _name, _email, _phone);
+        _name = ""; _email = null; _phone = null;
+        await Load();
+    }
+}

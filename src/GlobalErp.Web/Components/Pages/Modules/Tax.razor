@@ -1,0 +1,23 @@
+@page "/tax"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@inject IModuleQueryService Modules
+@inject AppState State
+@inject AuthenticationStateProvider AuthState
+@inject NavigationManager Nav
+
+<PageTitle>Tax · Global ERP</PageTitle>
+<div class="page-hero"><div><h1>Tax &amp; statutory</h1><p>VAT/GST/WHT codes, e-invoice and e-way readiness by country.</p></div></div>
+<AiAgentPanel Module="ModuleCode.Tax" />
+<div class="panel"><h3>Tax codes</h3><DataTable Rows="_rows" /></div>
+<p class="muted">Configure company-specific tax fields in <a href="/forms">Form Builder</a> (entity TAX_DOCUMENT).</p>
+
+@code {
+    private List<Dictionary<string, object?>>? _rows;
+    protected override async Task OnInitializedAsync()
+    {
+        if (!await AuthSession.SyncAsync(AuthState, State, Nav)) return;
+        if (State.OrganizationId is null) return;
+        _rows = RowParser.Parse(await Modules.ListTaxCodesAsync(State.OrganizationId.Value, State.CompanyId));
+    }
+}

@@ -1,0 +1,70 @@
+@page "/ai-agents"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@inject IAiAgentService Ai
+@inject AppState State
+@inject AuthenticationStateProvider AuthState
+@inject NavigationManager Nav
+
+<PageTitle>AI Agents · Global ERP</PageTitle>
+<div class="page-hero"><div><h1>Module AI agents</h1><p>One agent registry per organization. Every module screen can run its scoped agent; outputs and notifications are stored in SQL Server.</p></div></div>
+
+<div class="panel">
+    <h3>Register / update agent</h3>
+    <div class="form-grid">
+        <div class="field"><label>Code</label><input @bind="_code" /></div>
+        <div class="field"><label>Name</label><input @bind="_name" /></div>
+        <div class="field"><label>Purpose</label><input @bind="_purpose" /></div>
+        <div class="field">
+            <label>Module scope</label>
+            <select @bind="_scope">
+                <option value="All">All</option>
+                @foreach (ModuleCode m in Enum.GetValues<ModuleCode>())
+                {
+                    <option value="@m">@m</option>
+                }
+            </select>
+        </div>
+    </div>
+    <div class="toolbar" style="margin-top:1rem"><button class="btn" @onclick="Save">Save agent</button></div>
+</div>
+
+<div class="panel"><h3>Agents</h3><DataTable Rows="_agents" /></div>
+<div class="panel"><h3>All recommendations</h3><DataTable Rows="_recs" /></div>
+
+@code {
+    private List<Dictionary<string, object?>>? _agents;
+    private List<Dictionary<string, object?>>? _recs;
+    private string _code = ""; private string _name = ""; private string _purpose = "Recommendation"; private string _scope = "All";
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!await AuthSession.SyncAsync(AuthState, State, Nav)) return;
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        if (State.OrganizationId is null) return;
+        _agents = RowParser.Parse(await Ai.ListAgentsAsync(State.OrganizationId.Value, State.CompanyId));
+        _recs = RowParser.Parse(await Ai.ListRecommendationsAsync(State.OrganizationId.Value, State.CompanyId));
+    }
+
+    private async Task Save()
+    {
+        if (State.OrganizationId is null || string.IsNullOrWhiteSpace(_code)) return;
+        await Ai.UpsertAgentAsync(new UpsertAiAgentRequest
+        {
+            OrganizationId = State.OrganizationId.Value,
+            CompanyId = State.CompanyId,
+            Code = _code,
+            Name = string.IsNullOrWhiteSpace(_name) ? _code : _name,
+            Purpose = _purpose,
+            ModuleScope = _scope,
+            RequiresHumanApproval = true,
+            IsActive = true
+        });
+        _code = ""; _name = "";
+        await Load();
+    }
+}

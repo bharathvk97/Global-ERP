@@ -1,0 +1,22 @@
+@page "/wms"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@inject IModuleQueryService Modules
+@inject AppState State
+@inject AuthenticationStateProvider AuthState
+@inject NavigationManager Nav
+
+<PageTitle>WMS · Global ERP</PageTitle>
+<div class="page-hero"><div><h1>Warehouse management</h1><p>Put-away, pick, pack, scan events and advanced location control.</p></div></div>
+<AiAgentPanel Module="ModuleCode.WMS" />
+<div class="panel"><h3>WMS tasks</h3><DataTable Rows="_rows" /></div>
+
+@code {
+    private List<Dictionary<string, object?>>? _rows;
+    protected override async Task OnInitializedAsync()
+    {
+        if (!await AuthSession.SyncAsync(AuthState, State, Nav)) return;
+        if (State.OrganizationId is null) return;
+        _rows = RowParser.Parse(await Modules.ListWmsTasksAsync(State.OrganizationId.Value, State.CompanyId));
+    }
+}

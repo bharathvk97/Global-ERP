@@ -139,6 +139,7 @@ public class ErpDbContext : DbContext
     public DbSet<NotificationMessage> NotificationMessages => Set<NotificationMessage>();
     public DbSet<AiAgentDefinition> AiAgentDefinitions => Set<AiAgentDefinition>();
     public DbSet<AiRecommendation> AiRecommendations => Set<AiRecommendation>();
+    public DbSet<UserInstruction> UserInstructions => Set<UserInstruction>();
     public DbSet<VoiceOperationLog> VoiceOperationLogs => Set<VoiceOperationLog>();
     public DbSet<BudgetPlan> BudgetPlans => Set<BudgetPlan>();
     public DbSet<BudgetLine> BudgetLines => Set<BudgetLine>();

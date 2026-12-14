@@ -1,0 +1,25 @@
+@page "/budget"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@inject IModuleQueryService Modules
+@inject AppState State
+@inject AuthenticationStateProvider AuthState
+@inject NavigationManager Nav
+
+<PageTitle>Budget · Global ERP</PageTitle>
+<div class="page-hero"><div><h1>Budget &amp; targets</h1><p>Budget plans, targets and management alerts stored in SQL Server.</p></div></div>
+<AiAgentPanel Module="ModuleCode.Budget" />
+<div class="panel"><h3>Budget plans</h3><DataTable Rows="_budgets" /></div>
+<div class="panel"><h3>Management alerts</h3><DataTable Rows="_alerts" /></div>
+
+@code {
+    private List<Dictionary<string, object?>>? _budgets;
+    private List<Dictionary<string, object?>>? _alerts;
+    protected override async Task OnInitializedAsync()
+    {
+        if (!await AuthSession.SyncAsync(AuthState, State, Nav)) return;
+        if (State.OrganizationId is null) return;
+        _budgets = RowParser.Parse(await Modules.ListBudgetsAsync(State.OrganizationId.Value, State.CompanyId));
+        _alerts = RowParser.Parse(await Modules.ListAlertsAsync(State.OrganizationId.Value, State.CompanyId));
+    }
+}

@@ -1,0 +1,101 @@
+@using GlobalErp.Application.Services.Ai
+@using GlobalErp.Domain.Enums
+@inject IAiAgentService Ai
+@inject AppState State
+
+<div class="panel">
+    <div class="toolbar" style="justify-content:space-between;align-items:center">
+        <div>
+            <h3 style="margin:0">@_module AI agent</h3>
+            <p class="muted" style="margin:0.25rem 0 0">Uses SQL-stored user instructions + module heuristics. Recommendations are saved and notify via SQL notifications.</p>
+        </div>
+        <button class="btn" @onclick="Run" disabled="@_running">@(_running ? "Running…" : "Run AI")</button>
+    </div>
+
+    <div class="form-grid" style="margin-top:1rem">
+        <div class="field" style="grid-column:1/-1">
+            <label>Prompt / question (optional)</label>
+            <textarea @bind="_prompt" rows="2" placeholder="Ask the module agent…"></textarea>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(_lastResult))
+    {
+        <pre class="muted" style="white-space:pre-wrap;margin-top:1rem;background:var(--panel-2, #f6f7f9);padding:1rem;border-radius:12px">@_lastResult</pre>
+    }
+
+    @if (_recommendations?.Count > 0)
+    {
+        <h4 style="margin-top:1.25rem">Recent recommendations</h4>
+        <table class="table">
+            <thead><tr><th>Title</th><th>Confidence</th><th>Status</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var row in _recommendations)
+            {
+                <tr>
+                    <td>@row.GetValueOrDefault("Title")</td>
+                    <td>@row.GetValueOrDefault("Confidence")</td>
+                    <td><span class="chip">@row.GetValueOrDefault("Status")</span></td>
+                    <td>
+                        @if (Guid.TryParse(row.GetValueOrDefault("Id")?.ToString(), out var id))
+                        {
+                            <button class="secondary" @onclick="() => Accept(id)">Accept</button>
+                        }
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    }
+</div>
+
+@code {
+    [Parameter] public ModuleCode Module { get; set; }
+
+    private ModuleCode _module;
+    private string _prompt = "";
+    private string? _lastResult;
+    private bool _running;
+    private List<Dictionary<string, object?>>? _recommendations;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _module = Module;
+        await LoadRecommendations();
+    }
+
+    private async Task LoadRecommendations()
+    {
+        if (State.OrganizationId is null) return;
+        _recommendations = RowParser.Parse(await Ai.ListRecommendationsAsync(State.OrganizationId.Value, State.CompanyId, _module));
+    }
+
+    private async Task Run()
+    {
+        if (State.OrganizationId is null) return;
+        _running = true;
+        try
+        {
+            var result = await Ai.RunModuleAgentAsync(new RunAiAgentRequest
+            {
+                OrganizationId = State.OrganizationId.Value,
+                CompanyId = State.CompanyId,
+                UserId = State.UserId,
+                Module = _module,
+                UserPrompt = string.IsNullOrWhiteSpace(_prompt) ? null : _prompt
+            });
+            _lastResult = System.Text.Json.JsonSerializer.Serialize(result, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+            await LoadRecommendations();
+        }
+        finally
+        {
+            _running = false;
+        }
+    }
+
+    private async Task Accept(Guid id)
+    {
+        await Ai.UpdateRecommendationStatusAsync(id, "Accepted");
+        await LoadRecommendations();
+    }
+}

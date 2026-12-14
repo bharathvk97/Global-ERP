@@ -9,6 +9,7 @@
 
 <PageTitle>Inventory Items</PageTitle>
 <div class="page-hero"><div><h1>Inventory items</h1><p>Raw materials, finished goods, packaging, spares and more — shared across all industries.</p></div></div>
+<AiAgentPanel Module="ModuleCode.Inventory" />
 
 <div class="panel">
     <div class="form-grid">
@@ -34,25 +35,12 @@
     private async Task Load()
     {
         if (State.OrganizationId is null) return;
-        _rows = Parse(await Modules.ListItemsAsync(State.OrganizationId.Value, State.CompanyId));
+        _rows = RowParser.Parse(await Modules.ListItemsAsync(State.OrganizationId.Value, State.CompanyId));
     }
     private async Task Create()
     {
         if (State.OrganizationId is null || State.CompanyId is null) return;
         await Modules.CreateItemAsync(State.OrganizationId.Value, State.CompanyId.Value, _code, _name, InventoryItemType.FinishedGood, _price);
         await Load();
-    }
-    private static List<Dictionary<string, object?>> Parse(IReadOnlyList<object> raw)
-    {
-        var list = new List<Dictionary<string, object?>>();
-        foreach (var item in raw)
-        {
-            var json = System.Text.Json.JsonSerializer.Serialize(item);
-            using var doc = System.Text.Json.JsonDocument.Parse(json);
-            var dict = new Dictionary<string, object?>();
-            foreach (var prop in doc.RootElement.EnumerateObject()) dict[prop.Name] = prop.Value.ToString();
-            list.Add(dict);
-        }
-        return list;
     }
 }
