@@ -19,13 +19,30 @@ public static class AuthSession
             return false;
         }
 
-        var org = auth.User.FindFirst(ClaimTypesExt.OrganizationId)?.Value;
-        var company = auth.User.FindFirst(ClaimTypesExt.CompanyId)?.Value;
-        var userId = auth.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        Hydrate(state, auth.User);
+
+        if (!state.OrganizationId.HasValue)
+        {
+            // Authenticated but missing tenant claims — send back to login instead of throwing on menus.
+            nav.NavigateTo("/login?error=Missing%20organization%20context", forceLoad: true);
+            return false;
+        }
+
+        return true;
+    }
+
+    public static void Hydrate(AppState state, ClaimsPrincipal user)
+    {
+        var org = user.FindFirst(ClaimTypesExt.OrganizationId)?.Value
+                  ?? user.FindFirst("org_id")?.Value;
+        var company = user.FindFirst(ClaimTypesExt.CompanyId)?.Value
+                      ?? user.FindFirst("company_id")?.Value;
+        var userId = user.FindFirst(ClaimTypes.NameIdentifier)?.Value
+                     ?? user.FindFirst("sub")?.Value;
+
         if (Guid.TryParse(org, out var orgId)) state.OrganizationId = orgId;
         if (Guid.TryParse(company, out var companyId)) state.CompanyId = companyId;
         if (Guid.TryParse(userId, out var uid)) state.UserId = uid;
-        state.DisplayName = auth.User.FindFirst("display_name")?.Value ?? auth.User.Identity?.Name;
-        return state.OrganizationId.HasValue;
+        state.DisplayName = user.FindFirst("display_name")?.Value ?? user.Identity?.Name;
     }
 }

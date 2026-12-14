@@ -1,61 +1,54 @@
 @inherits LayoutComponentBase
-@inject AppState State
-@inject NavigationManager Nav
-@inject AuthenticationStateProvider AuthStateProvider
+@using Microsoft.AspNetCore.Components.Authorization
 
-<div class="erp-shell">
-    <aside class="erp-nav">
-        <div class="brand">
-            <div class="brand-mark">GE</div>
-            <div>
-                <div class="brand-title">Global ERP</div>
-                <div class="brand-sub">Multi-Industry Platform</div>
-            </div>
+<AuthorizeView>
+    <Authorized>
+        <div class="erp-shell">
+            <aside class="erp-nav">
+                <div class="brand">
+                    <div class="brand-mark">GE</div>
+                    <div>
+                        <div class="brand-title">Global ERP</div>
+                        <div class="brand-sub">Multi-Industry Platform</div>
+                    </div>
+                </div>
+                <nav>
+                    <NavLink href="/" Match="NavLinkMatch.All">Dashboard</NavLink>
+                    <NavLink href="/forms">Form Builder</NavLink>
+                    <NavLink href="/instructions">User Instructions</NavLink>
+                    <NavLink href="/notifications">Notifications</NavLink>
+                    <NavLink href="/ai-agents">AI Agents</NavLink>
+                    <NavLink href="/customers">CRM Customers</NavLink>
+                    <NavLink href="/leads">CRM Leads</NavLink>
+                    <NavLink href="/finance">Finance</NavLink>
+                    <NavLink href="/tax">Tax</NavLink>
+                    <NavLink href="/employees">HR</NavLink>
+                    <NavLink href="/items">Inventory</NavLink>
+                    <NavLink href="/warehouses">Warehouses</NavLink>
+                    <NavLink href="/wms">WMS</NavLink>
+                    <NavLink href="/procurement">Procurement</NavLink>
+                    <NavLink href="/production">Production</NavLink>
+                    <NavLink href="/pricing">Pricing</NavLink>
+                    <NavLink href="/sales">Sales</NavLink>
+                    <NavLink href="/workflow">Workflow</NavLink>
+                    <NavLink href="/budget">Budget</NavLink>
+                    <NavLink href="/analytics">Analytics</NavLink>
+                    <NavLink href="/industries">Industry Packs</NavLink>
+                    <NavLink href="/modules">All Modules</NavLink>
+                </nav>
+                <div class="nav-foot">
+                    <div>@(context.User.FindFirst("display_name")?.Value ?? context.User.Identity?.Name ?? "User")</div>
+                    <a class="secondary" href="/account/logout" style="margin-top:0.5rem;width:100%;display:inline-block;text-align:center;padding:0.6rem 1rem;border-radius:12px;border:1px solid var(--line);text-decoration:none;color:inherit">Sign out</a>
+                </div>
+            </aside>
+            <main class="erp-main">
+                @Body
+            </main>
         </div>
-        <nav>
-            <NavLink href="/" Match="NavLinkMatch.All">Dashboard</NavLink>
-            <NavLink href="/forms">Form Builder</NavLink>
-            <NavLink href="/instructions">User Instructions</NavLink>
-            <NavLink href="/notifications">Notifications</NavLink>
-            <NavLink href="/ai-agents">AI Agents</NavLink>
-            <NavLink href="/customers">CRM Customers</NavLink>
-            <NavLink href="/leads">CRM Leads</NavLink>
-            <NavLink href="/finance">Finance</NavLink>
-            <NavLink href="/tax">Tax</NavLink>
-            <NavLink href="/employees">HR</NavLink>
-            <NavLink href="/items">Inventory</NavLink>
-            <NavLink href="/warehouses">Warehouses</NavLink>
-            <NavLink href="/wms">WMS</NavLink>
-            <NavLink href="/procurement">Procurement</NavLink>
-            <NavLink href="/production">Production</NavLink>
-            <NavLink href="/pricing">Pricing</NavLink>
-            <NavLink href="/sales">Sales</NavLink>
-            <NavLink href="/workflow">Workflow</NavLink>
-            <NavLink href="/budget">Budget</NavLink>
-            <NavLink href="/analytics">Analytics</NavLink>
-            <NavLink href="/industries">Industry Packs</NavLink>
-            <NavLink href="/modules">All Modules</NavLink>
-            <NavLink href="/login">Login</NavLink>
-        </nav>
-        <div class="nav-foot">
-            <div>@(State.DisplayName ?? "Signed out")</div>
-            @if (State.IsAuthenticated)
-            {
-                <button class="secondary" style="margin-top:0.5rem;width:100%" @onclick="Logout">Sign out</button>
-            }
+    </Authorized>
+    <NotAuthorized>
+        <div class="login-shell">
+            @Body
         </div>
-    </aside>
-    <main class="erp-main">
-        @Body
-    </main>
-</div>
-
-@code {
-    private void Logout()
-    {
-        State.Clear();
-        if (AuthStateProvider is ErpAuthenticationStateProvider erpAuth)
-            erpAuth.NotifyStateChanged();
-        Nav.NavigateTo("/login");
-    }
-}
+    </NotAuthorized>
+</AuthorizeView>

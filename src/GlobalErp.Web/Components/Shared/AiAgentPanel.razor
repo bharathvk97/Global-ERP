@@ -2,6 +2,7 @@
 @using GlobalErp.Domain.Enums
 @inject IAiAgentService Ai
 @inject AppState State
+@inject AuthenticationStateProvider AuthState
 
 <div class="panel">
     <div class="toolbar" style="justify-content:space-between;align-items:center">
@@ -9,8 +10,13 @@
             <h3 style="margin:0">@_module AI agent</h3>
             <p class="muted" style="margin:0.25rem 0 0">Uses SQL-stored user instructions + module heuristics. Recommendations are saved and notify via SQL notifications.</p>
         </div>
-        <button class="btn" @onclick="Run" disabled="@_running">@(_running ? "Running…" : "Run AI")</button>
+        <button class="btn" @onclick="Run" disabled="@(_running || State.OrganizationId is null)">@(_running ? "Running…" : "Run AI")</button>
     </div>
+
+    @if (!string.IsNullOrWhiteSpace(_error))
+    {
+        <p class="error" style="margin-top:0.75rem">@_error</p>
+    }
 
     <div class="form-grid" style="margin-top:1rem">
         <div class="field" style="grid-column:1/-1">
@@ -55,25 +61,64 @@
     private ModuleCode _module;
     private string _prompt = "";
     private string? _lastResult;
+    private string? _error;
     private bool _running;
+    private bool _loaded;
     private List<Dictionary<string, object?>>? _recommendations;
 
-    protected override async Task OnParametersSetAsync()
+    protected override void OnParametersSet()
     {
         _module = Module;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // Load after parent page queries finish — avoids concurrent DbContext use on the same circuit scope.
+        if (!firstRender || _loaded) return;
+        _loaded = true;
+        _error = null;
+        await EnsureStateAsync();
         await LoadRecommendations();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task EnsureStateAsync()
+    {
+        if (State.OrganizationId.HasValue) return;
+        var auth = await AuthState.GetAuthenticationStateAsync();
+        if (auth.User.Identity?.IsAuthenticated == true)
+            AuthSession.Hydrate(State, auth.User);
     }
 
     private async Task LoadRecommendations()
     {
-        if (State.OrganizationId is null) return;
-        _recommendations = RowParser.Parse(await Ai.ListRecommendationsAsync(State.OrganizationId.Value, State.CompanyId, _module));
+        try
+        {
+            if (State.OrganizationId is null)
+            {
+                _recommendations = new();
+                return;
+            }
+            _recommendations = RowParser.Parse(await Ai.ListRecommendationsAsync(State.OrganizationId.Value, State.CompanyId, _module));
+        }
+        catch (Exception ex)
+        {
+            _error = $"Could not load AI recommendations: {ex.Message}";
+            _recommendations = new();
+        }
     }
 
     private async Task Run()
     {
-        if (State.OrganizationId is null) return;
+        await EnsureStateAsync();
+        if (State.OrganizationId is null)
+        {
+            _error = "Organization context is missing. Please sign in again.";
+            return;
+        }
+
         _running = true;
+        _error = null;
         try
         {
             var result = await Ai.RunModuleAgentAsync(new RunAiAgentRequest
@@ -87,6 +132,10 @@
             _lastResult = System.Text.Json.JsonSerializer.Serialize(result, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
             await LoadRecommendations();
         }
+        catch (Exception ex)
+        {
+            _error = $"AI run failed: {ex.Message}";
+        }
         finally
         {
             _running = false;
@@ -95,7 +144,14 @@
 
     private async Task Accept(Guid id)
     {
-        await Ai.UpdateRecommendationStatusAsync(id, "Accepted");
-        await LoadRecommendations();
+        try
+        {
+            await Ai.UpdateRecommendationStatusAsync(id, "Accepted");
+            await LoadRecommendations();
+        }
+        catch (Exception ex)
+        {
+            _error = $"Could not update recommendation: {ex.Message}";
+        }
     }
 }

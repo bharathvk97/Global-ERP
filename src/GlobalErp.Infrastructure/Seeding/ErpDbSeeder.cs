@@ -56,7 +56,32 @@ public class ErpDbSeeder
             _logger.LogInformation("Database already seeded.");
         }
 
+        await EnsureAdminPasswordAsync(ct);
         await EnsurePlatformServicesAsync(ct);
+    }
+
+    /// <summary>
+    /// Keeps the seeded admin password aligned with SEED_ADMIN_PASSWORD (or Admin@LocalDev1 in Development).
+    /// </summary>
+    private async Task EnsureAdminPasswordAsync(CancellationToken ct)
+    {
+        var desired = Environment.GetEnvironmentVariable("SEED_ADMIN_PASSWORD");
+        if (string.IsNullOrWhiteSpace(desired))
+            desired = Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") is "Development" or null
+                ? "Admin@LocalDev1"
+                : null;
+        if (string.IsNullOrWhiteSpace(desired)) return;
+
+        var admin = await _db.Users.FirstOrDefaultAsync(x => x.UserName == "admin", ct);
+        if (admin is null) return;
+
+        if (!PasswordHasher.Verify(desired, admin.PasswordHash))
+        {
+            admin.PasswordHash = PasswordHasher.Hash(desired);
+            admin.IsActive = true;
+            await _db.SaveChangesAsync(ct);
+            _logger.LogInformation("Admin password synchronized from SEED_ADMIN_PASSWORD / Development default.");
+        }
     }
 
     /// <summary>

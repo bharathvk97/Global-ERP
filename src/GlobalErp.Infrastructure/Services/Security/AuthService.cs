@@ -25,12 +25,13 @@ public class AuthService : IAuthService
 
     public async Task<LoginResponse?> LoginAsync(LoginRequest request, CancellationToken ct = default)
     {
-        var user = await _db.Users.FirstOrDefaultAsync(u => u.UserName == request.UserName && u.IsActive, ct);
+        var user = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.UserName == request.UserName && u.IsActive, ct);
         if (user is null || !PasswordHasher.Verify(request.Password, user.PasswordHash))
             return null;
 
-        user.LastLoginAtUtc = DateTime.UtcNow;
-        await _db.SaveChangesAsync(ct);
+        // Avoid rowversion concurrency conflicts on high-frequency login updates.
+        await _db.Users.Where(u => u.Id == user.Id)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(u => u.LastLoginAtUtc, DateTime.UtcNow), ct);
 
         var keyBytes = await _signingKeys.GetJwtSigningKeyAsync(ct);
         var key = new SymmetricSecurityKey(keyBytes);

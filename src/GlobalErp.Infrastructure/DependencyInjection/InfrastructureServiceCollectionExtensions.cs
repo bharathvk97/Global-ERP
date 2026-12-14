@@ -24,7 +24,7 @@ public static class InfrastructureServiceCollectionExtensions
         var connectionString = configuration.GetConnectionString("ErpDatabase")
             ?? "Data Source=globalerp.db";
 
-        services.AddDbContext<ErpDbContext>(options =>
+        void ConfigureDb(DbContextOptionsBuilder options)
         {
             if (string.Equals(provider, "SqlServer", StringComparison.OrdinalIgnoreCase))
             {
@@ -34,7 +34,12 @@ public static class InfrastructureServiceCollectionExtensions
             {
                 options.UseSqlite(connectionString, sql => sql.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery));
             }
-        });
+        }
+
+        // Transient DbContext: Blazor Server parent/child components can query in parallel
+        // without sharing one scoped context instance across services.
+        services.AddDbContextFactory<ErpDbContext>(ConfigureDb);
+        services.AddDbContext<ErpDbContext>(ConfigureDb, contextLifetime: ServiceLifetime.Transient);
 
         services.AddHttpContextAccessor();
         services.AddSingleton<ISigningKeyProvider, SigningKeyProvider>();

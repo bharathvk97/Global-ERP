@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using GlobalErp.Application.DependencyInjection;
 using GlobalErp.Application.Services.Security;
 using GlobalErp.Infrastructure.DependencyInjection;
@@ -5,9 +6,10 @@ using GlobalErp.Infrastructure.Security;
 using GlobalErp.Infrastructure.Seeding;
 using GlobalErp.Web.Components;
 using GlobalErp.Web.Services;
-using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.IdentityModel.Tokens;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -89,6 +91,50 @@ app.UseStaticFiles();
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseAntiforgery();
+
+app.MapPost("/account/login", async (HttpContext http, IAuthService auth) =>
+{
+    var form = await http.Request.ReadFormAsync();
+    var userName = form["userName"].ToString();
+    var password = form["password"].ToString();
+    var returnUrl = form["returnUrl"].ToString();
+
+    var result = await auth.LoginAsync(new LoginRequest(userName, password));
+    if (result is null)
+    {
+        var q = string.IsNullOrWhiteSpace(returnUrl)
+            ? "/login?error=Invalid%20credentials"
+            : $"/login?error=Invalid%20credentials&returnUrl={Uri.EscapeDataString(returnUrl)}";
+        return Results.Redirect(q);
+    }
+
+    var claims = new List<Claim>
+    {
+        new(ClaimTypes.NameIdentifier, result.UserId.ToString()),
+        new(ClaimTypes.Name, userName),
+        new("display_name", result.DisplayName),
+        new(ClaimTypesExt.OrganizationId, result.OrganizationId?.ToString() ?? string.Empty),
+        new(ClaimTypesExt.CompanyId, result.CompanyId?.ToString() ?? string.Empty)
+    };
+    await http.SignInAsync(
+        CookieAuthenticationDefaults.AuthenticationScheme,
+        new ClaimsPrincipal(new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme)),
+        new AuthenticationProperties
+        {
+            IsPersistent = true,
+            ExpiresUtc = DateTimeOffset.UtcNow.AddHours(12)
+        });
+
+    var target = string.IsNullOrWhiteSpace(returnUrl) || !returnUrl.StartsWith('/') ? "/" : returnUrl;
+    return Results.Redirect(target);
+}).AllowAnonymous().DisableAntiforgery();
+
+app.MapGet("/account/logout", async (HttpContext http) =>
+{
+    await http.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+    return Results.Redirect("/login");
+}).AllowAnonymous();
+
 app.MapControllers().RequireAuthorization();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();

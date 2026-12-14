@@ -9,6 +9,11 @@
 
 <PageTitle>Dashboard · Global ERP</PageTitle>
 
+@if (!string.IsNullOrWhiteSpace(_error))
+{
+    <p class="error">@_error</p>
+}
+
 @if (_loading)
 {
     <p class="muted">Loading dashboard…</p>
@@ -48,58 +53,52 @@ else if (_dashboard is not null)
 
 @code {
     private bool _loading = true;
+    private string? _error;
     private DashVm? _dashboard;
 
     protected override async Task OnInitializedAsync()
     {
-        if (!await EnsureAuthenticatedAsync()) return;
+        if (!await AuthSession.SyncAsync(AuthState, State, Nav)) return;
         await Refresh();
-    }
-
-    private async Task<bool> EnsureAuthenticatedAsync()
-    {
-        var auth = await AuthState.GetAuthenticationStateAsync();
-        if (auth.User.Identity?.IsAuthenticated != true)
-        {
-            Nav.NavigateTo("/login", forceLoad: true);
-            return false;
-        }
-
-        if (!State.IsAuthenticated)
-        {
-            var org = auth.User.FindFirst("org_id")?.Value;
-            var company = auth.User.FindFirst("company_id")?.Value;
-            var userId = auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
-            if (Guid.TryParse(org, out var orgId)) State.OrganizationId = orgId;
-            if (Guid.TryParse(company, out var companyId)) State.CompanyId = companyId;
-            if (Guid.TryParse(userId, out var uid)) State.UserId = uid;
-            State.DisplayName = auth.User.FindFirst("display_name")?.Value ?? auth.User.Identity?.Name;
-        }
-
-        return State.OrganizationId.HasValue;
     }
 
     private async Task Refresh()
     {
         _loading = true;
-        if (State.OrganizationId is null) { _loading = false; return; }
-        var raw = await Modules.GetDashboardAsync(State.OrganizationId.Value, State.CompanyId);
-        var json = System.Text.Json.JsonSerializer.Serialize(raw);
-        using var doc = System.Text.Json.JsonDocument.Parse(json);
-        var r = doc.RootElement;
-        _dashboard = new DashVm(
-            r.GetProperty("customers").GetInt32(),
-            r.GetProperty("items").GetInt32(),
-            r.GetProperty("employees").GetInt32(),
-            r.GetProperty("salesOrders").GetInt32(),
-            r.GetProperty("purchaseOrders").GetInt32(),
-            r.GetProperty("forms").GetInt32(),
-            r.GetProperty("industries").GetInt32(),
-            r.GetProperty("openAlerts").GetInt32(),
-            r.GetProperty("modules").EnumerateArray().Select(x => x.GetString()!).ToArray()
-        );
-        _loading = false;
+        _error = null;
+        try
+        {
+            if (State.OrganizationId is null) { _loading = false; return; }
+            var raw = await Modules.GetDashboardAsync(State.OrganizationId.Value, State.CompanyId);
+            var json = System.Text.Json.JsonSerializer.Serialize(raw);
+            using var doc = System.Text.Json.JsonDocument.Parse(json);
+            var r = doc.RootElement;
+            _dashboard = new DashVm(
+                ReadInt(r, "customers"),
+                ReadInt(r, "items"),
+                ReadInt(r, "employees"),
+                ReadInt(r, "salesOrders"),
+                ReadInt(r, "purchaseOrders"),
+                ReadInt(r, "forms"),
+                ReadInt(r, "industries"),
+                ReadInt(r, "openAlerts"),
+                r.TryGetProperty("modules", out var mods)
+                    ? mods.EnumerateArray().Select(x => x.GetString() ?? "").Where(x => x.Length > 0).ToArray()
+                    : Array.Empty<string>()
+            );
+        }
+        catch (Exception ex)
+        {
+            _error = $"Dashboard failed to load: {ex.Message}";
+        }
+        finally
+        {
+            _loading = false;
+        }
     }
+
+    private static int ReadInt(System.Text.Json.JsonElement r, string name) =>
+        r.TryGetProperty(name, out var p) && p.TryGetInt32(out var v) ? v : 0;
 
     private record DashVm(int Customers, int Items, int Employees, int SalesOrders, int PurchaseOrders, int Forms, int Industries, int OpenAlerts, string[] Modules);
 }

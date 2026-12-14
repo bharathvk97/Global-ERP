@@ -20,6 +20,7 @@ html, body { margin: 0; min-height: 100%; background:
   linear-gradient(160deg, #efe8da 0%, #f7f4ee 45%, #e7eef0 100%);
   color: var(--ink); font-family: var(--font-body); }
 
+.login-shell { min-height: 100vh; padding: 1rem; }
 .erp-shell { display: grid; grid-template-columns: 280px 1fr; min-height: 100vh; }
 .erp-nav { background: linear-gradient(180deg, #0d1f27, #16343f); color: #edf3f5; padding: 1.25rem; display: flex; flex-direction: column; gap: 1.5rem; }
 .brand { display: flex; gap: 0.85rem; align-items: center; }
